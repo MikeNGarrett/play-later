@@ -1,0 +1,17 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Something Went Wrong | Play Later{% endblock %}
+
+{% block header %}
+  <header>
+    <h1><a href="/">Play Later</a></h1>
+  </header>
+{% endblock %}
+
+{% block content %}
+  <section class="error-page">
+    <h2>Something went wrong</h2>
+    <p>Sorry about that &mdash; an unexpected error occurred. Please try again in a moment.</p>
+    <p><a class="button" href="/">Back to Play Later</a></p>
+  </section>
+{% endblock %}

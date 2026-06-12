@@ -1,0 +1,80 @@
+# Production-shaped compose stack for play-later.com.
+#
+# TLS is terminated by nginx with a Cloudflare Origin CA certificate mounted
+# from ./docker/nginx/certs (gitignored — never commit certs/keys). The 443
+# server block in docker/nginx/conf.d/play-later.conf is commented out until
+# the cert is in place; Cloudflare proxies the public edge.
+#
+# Local dev: cp compose.override.yaml.example compose.override.yaml
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443" # placeholder until the Origin CA cert is mounted
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - .:/srv/app:ro
+      # - ./docker/nginx/certs:/etc/nginx/certs:ro  # Cloudflare Origin CA cert + key
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ./docker/php
+      target: app
+    volumes:
+      - .:/srv/app
+    working_dir: /srv/app
+    env_file:
+      # required:false lets `docker compose --env-file .env.example config -q`
+      # validate on a fresh checkout; in any real environment .env must exist.
+      - path: .env
+        required: false
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cron:
+    build:
+      context: ./docker/php
+      target: cron
+    volumes:
+      - .:/srv/app
+      - ./docker/cron/crontab:/etc/supercronic/crontab:ro
+    working_dir: /srv/app
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Crontab times are interpreted in the container's TZ; the schedule is
+      # written for America/New_York (release-day boundaries).
+      TZ: America/New_York
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-play_later}
+      MARIADB_USER: ${DB_USER:-play_later}
+      MARIADB_PASSWORD: ${DB_PASS:?set DB_PASS in .env}
+      # Set DB_ROOT_PASS in the server .env (not in .env.example).
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS:-change-me-root}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  db-data:

@@ -1,0 +1,59 @@
+<li class="album">
+  {% if album.imageUrl %}
+    <p>
+      {% if album.spotifyId %}
+        <a class="album-cover" href="spotify:album:{{ album.spotifyId }}"><img src="{{ album.imageUrl }}" alt="{{ album.name }}"></a>
+      {% else %}
+        <img src="{{ album.imageUrl }}" alt="{{ album.name }}">
+      {% endif %}
+    </p>
+  {% endif %}
+  {% if album.spotifyId %}
+    {% if logged_in|default(false) %}
+      {% if album.spotifyId in in_playlist|default({})|keys %}
+        <p class="status">Album already in playlist</p>
+      {% else %}
+        <button type="button" class="button play-later" data-album="{{ album.spotifyId }}">Play Later</button>
+      {% endif %}
+    {% else %}
+      <button type="button" class="button save-later"
+        data-album="{{ album.spotifyId }}"
+        data-name="{{ album.name }}"
+        data-artists="{{ album.artists|map(artist => artist.name)|join(', ') }}"
+        data-image="{{ album.imageUrl }}">Save for Later</button>
+    {% endif %}
+  {% endif %}
+  <h3>
+    {% if album.spotifyId %}
+      <a class="name" href="spotify:album:{{ album.spotifyId }}">{{ album.name }}</a>
+    {% else %}
+      <span class="name">{{ album.name }}</span>
+    {% endif %}
+  </h3>
+  <h4>
+    {% if album.artists is not empty %}
+      {%- for artist in album.artists -%}
+        {%- if artist.id -%}
+          <a class="artist" href="spotify:artist:{{ artist.id }}">{{ artist.name }}</a>
+        {%- else -%}
+          <span class="artist">{{ artist.name }}</span>
+        {%- endif -%}
+        {%- if not loop.last %}, {% endif -%}
+      {%- endfor -%}
+    {% else %}
+      <span class="artist">No Artist Data Available</span>
+    {% endif %}
+  </h4>
+  {% if album.genres is not empty %}
+    <p class="genre"><strong>Genres:</strong> {{ album.genres|join(', ') }}</p>
+  {% endif %}
+  {% if album.trackCount %}
+    <p class="track-count">{{ album.trackCount }} tracks</p>
+  {% endif %}
+  {% if album.releaseDate %}
+    <p class="release-date"><strong>Release date:</strong> {{ album.releaseDate|date('M j, Y') }}</p>
+  {% endif %}
+  {% if album.spotifyId %}
+    <p><small><a href="/album/{{ album.spotifyId }}/">{{ album.name }} details</a></small></p>
+  {% endif %}
+</li>

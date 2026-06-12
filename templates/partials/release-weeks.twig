@@ -1,0 +1,7 @@
+{% if release_weeks|default([]) is not empty %}
+  <ul class="all-releases">
+    {% for week_link in release_weeks %}
+      <li><a href="{{ week_link.url }}">{{ week_link.label }}</a></li>
+    {% endfor %}
+  </ul>
+{% endif %}

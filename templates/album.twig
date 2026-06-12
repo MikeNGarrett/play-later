@@ -1,0 +1,80 @@
+{% extends 'layout.twig' %}
+
+{% set artist_names = album.artists|map(artist => artist.name)|join(', ') %}
+{% set album_title = artist_names ? album.name ~ ' by ' ~ artist_names : album.name %}
+
+{% block body_class %}single-album{% endblock %}
+
+{% block title %}Play Later New Release: {{ album_title }}{% endblock %}
+
+{% block meta %}
+  <meta name="title" content="Play Later New Release: {{ album_title }}">
+  <meta name="description" content="Get the details of the new release: {{ album_title }}.">
+  {% if album.spotifyId %}
+    <link rel="canonical" href="{{ app_url|default('https://play-later.com') }}/album/{{ album.spotifyId }}/">
+    <meta property="og:url" content="{{ app_url|default('https://play-later.com') }}/album/{{ album.spotifyId }}/">
+  {% endif %}
+  <meta property="og:title" content="Play Later New Release: {{ album_title }}">
+  <meta property="og:description" content="Get the details of the new release: {{ album_title }}.">
+  {% if album.imageUrl %}
+    <meta property="og:image" content="{{ album.imageUrl }}">
+  {% endif %}
+{% endblock %}
+
+{% block header %}
+  <header>
+    <h2><a href="/">PLAY LATER</a></h2>
+    <h1>New Album Release - {{ album_title }}</h1>
+  </header>
+{% endblock %}
+
+{% block content %}
+  <a href="/" class="button">&laquo; Back to Play Later</a>
+  <section class="clearfix">
+    {% if album.imageUrl %}
+      {% if album.spotifyId %}
+        <a class="album-cover" href="spotify:album:{{ album.spotifyId }}"><img class="single-album-cover" src="{{ album.imageUrl }}" alt="Album cover for {{ album_title }}" width="640" height="640"></a>
+      {% else %}
+        <img class="single-album-cover" src="{{ album.imageUrl }}" alt="Album cover for {{ album_title }}" width="640" height="640">
+      {% endif %}
+    {% endif %}
+    <ul class="album-details clearfix">
+      <li><strong>Artist(s):</strong>
+        {% if album.artists is not empty %}
+          {%- for artist in album.artists -%}
+            {%- if artist.id -%}
+              <a class="artist" href="spotify:artist:{{ artist.id }}">{{ artist.name }}</a>
+            {%- else -%}
+              <span class="artist">{{ artist.name }}</span>
+            {%- endif -%}
+            {%- if not loop.last %}, {% endif -%}
+          {%- endfor -%}
+        {% else %}
+          <span class="artist">No Artist Data Available</span>
+        {% endif %}
+      </li>
+      <li><strong>Album:</strong>
+        {% if album.spotifyId %}
+          <a class="name" href="spotify:album:{{ album.spotifyId }}">{{ album.name }}</a>
+        {% else %}
+          {{ album.name }}
+        {% endif %}
+      </li>
+      {% if album.releaseDate %}
+        <li><strong>Release Date:</strong> {{ album.releaseDate|date('M j, Y') }}</li>
+      {% endif %}
+      {% if album.genres is not empty %}
+        <li><strong>Genres:</strong> {{ album.genres|join(', ') }}</li>
+      {% endif %}
+      {% if album.popularity is not null %}
+        <li><strong>Popularity:</strong> {{ album.popularity }}%</li>
+      {% endif %}
+      {% if album.trackCount %}
+        <li><strong>Number of Tracks:</strong> {{ album.trackCount }}</li>
+      {% endif %}
+      {% if album.albumType %}
+        <li><strong>Release Type:</strong> {{ album.albumType }}</li>
+      {% endif %}
+    </ul>
+  </section>
+{% endblock %}

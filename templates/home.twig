@@ -1,0 +1,14 @@
+{% extends 'layout.twig' %}
+
+{% set header_variant = 'home' %}
+{% set filter_action = '/' %}
+
+{% block content %}
+  <section>
+    {% include 'partials/album-grid.twig' %}
+    {% include 'partials/pagination.twig' %}
+  </section>
+  <section class="release-weeks clearfix">
+    {% include 'partials/release-weeks.twig' %}
+  </section>
+{% endblock %}

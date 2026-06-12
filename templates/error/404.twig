@@ -1,0 +1,17 @@
+{% extends 'layout.twig' %}
+
+{% block title %}Page Not Found | Play Later{% endblock %}
+
+{% block header %}
+  <header>
+    <h1><a href="/">Play Later</a></h1>
+  </header>
+{% endblock %}
+
+{% block content %}
+  <section class="error-page">
+    <h2>Page not found</h2>
+    <p>We couldn't find that page. It may have been an album that's no longer in the archive.</p>
+    <p><a class="button" href="/">Browse this week's new releases</a></p>
+  </section>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends 'layout.twig' %}
+
+{% block body_class %}local-bin{% endblock %}
+
+{% block title %}My Bin: Albums Saved for Later | Play Later{% endblock %}
+
+{% block content %}
+  <section class="local-bin-page">
+    <h2>My Bin</h2>
+    <p>Albums you save are stored in this browser. They never leave your device &mdash; log in to Spotify if you want to add albums straight to your &ldquo;Play Later&rdquo; playlist instead.</p>
+    <p>
+      <button type="button" class="button" id="copy-spotify-uris">Copy Spotify URIs</button>
+      <span class="copy-feedback" data-copy-feedback hidden>Copied!</span>
+    </p>
+    <ol class="albums" data-local-bin-grid></ol>
+    <p class="empty-bin" data-local-bin-empty hidden>
+      Your bin is empty. Tap &ldquo;Save for Later&rdquo; on any album on the <a href="/">home page</a> to add it here.
+    </p>
+  </section>
+{% endblock %}

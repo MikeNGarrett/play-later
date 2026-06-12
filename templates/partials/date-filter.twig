@@ -1,0 +1,10 @@
+{% set current = date_filter.current|default(null) %}
+<form action="{{ filter_action|default('/') }}" method="get">
+  <select name="date" class="date-select">
+    <option value="">-- Date Range --</option>
+    <option value="this-week"{% if current == 'this-week' %} selected{% endif %}>This Week</option>
+    <option value="last-week"{% if current == 'last-week' %} selected{% endif %}>Last Week</option>
+    <option value="two-weeks"{% if current in ['two-weeks', 'two-weeks-ago'] %} selected{% endif %}>Two Weeks Ago</option>
+  </select>
+  <button type="submit" class="button">Filter</button>
+</form>

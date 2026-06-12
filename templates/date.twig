@@ -1,0 +1,22 @@
+{% extends 'layout.twig' %}
+
+{% set header_variant = 'date' %}
+
+{% block meta %}
+  <meta name="title" content="{{ page_title|default('Play Later: Save New Music Releases for Later') }}">
+  <meta name="description" content="All new album releases published on Spotify presented similar to Rdio's new albums list, updated every New Music Friday. Never miss another new album.">
+  <link rel="canonical" href="{{ app_url|default('https://play-later.com') }}/date/">
+  <meta property="og:url" content="{{ app_url|default('https://play-later.com') }}/date/">
+  <meta property="og:title" content="Play Later: Save New Music Releases for Later.">
+  <meta property="og:description" content="All new album releases published on Spotify presented similar to Rdio's new albums list, updated every New Music Friday. Never miss another new album.">
+{% endblock %}
+
+{% block content %}
+  <section>
+    {% include 'partials/album-grid.twig' %}
+    {% include 'partials/pagination.twig' %}
+  </section>
+  <section class="release-weeks clearfix">
+    {% include 'partials/release-weeks.twig' %}
+  </section>
+{% endblock %}

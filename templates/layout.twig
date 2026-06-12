@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ page_title|default('Play Later: Save New Music Releases for Later') }}{% endblock %}</title>
+    {% block meta %}
+    <meta name="title" content="{{ page_title|default('Play Later: Save New Music Releases for Later') }}">
+    <meta name="description" content="All new album releases published on Spotify presented similar to Rdio's new albums list, updated every New Music Friday. Never miss another new album.">
+    <link rel="canonical" href="{{ app_url|default('https://play-later.com') }}/">
+    <meta property="og:url" content="{{ app_url|default('https://play-later.com') }}/">
+    <meta property="og:title" content="{{ page_title|default('Play Later: Save New Music Releases for Later.') }}">
+    <meta property="og:description" content="All new album releases published on Spotify presented similar to Rdio's new albums list, updated every New Music Friday. Never miss another new album.">
+    {% endblock %}
+    <meta name="csrf-name" content="{{ csrf.name|default('') }}">
+    <meta name="csrf-value" content="{{ csrf.value|default('') }}">
+    <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,600italic,700,800" rel="stylesheet" type="text/css">
+    <link rel="stylesheet" type="text/css" href="/assets/css/site.css">
+  </head>
+  <body class="{% block body_class %}{% endblock %}">
+    {% block header %}{% include 'partials/header.twig' %}{% endblock %}
+    {% block content %}{% endblock %}
+    {% block footer %}{% include 'partials/footer.twig' %}{% endblock %}
+    <script src="/assets/js/site.js" defer></script>
+    {% if ga_measurement_id|default('') %}
+    {% include 'partials/analytics.twig' %}
+    {% endif %}
+  </body>
+</html>

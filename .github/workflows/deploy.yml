@@ -1,0 +1,127 @@
+name: Deploy
+
+# Deploys to play-later.com on push to master, after the same checks CI runs.
+# Secrets required: SSH_PRIVATE_KEY (deploy user key), DEPLOY_HOST.
+#
+# Server layout: /srv/play-later/releases/<sha>/ with /srv/play-later/current
+# symlinked to the live release. The app .env lives on the server only
+# (/srv/play-later/shared/.env, symlinked into each release) — never in git.
+
+on:
+  push:
+    branches: [master, main]
+
+jobs:
+  ci:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_mysql, intl
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Cache composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Coding standards (php-cs-fixer)
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+        env:
+          PHP_CS_FIXER_IGNORE_ENV: "1"
+
+      - name: Static analysis (phpstan)
+        run: vendor/bin/phpstan analyse --no-progress
+
+      - name: Tests (phpunit)
+        run: vendor/bin/phpunit
+
+  deploy:
+    name: Deploy to production
+    needs: ci
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_mysql, intl
+          coverage: none
+
+      - name: Install production dependencies
+        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-progress --no-interaction
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<'EOF'
+          Host deploy-target
+            User deploy
+            IdentityFile ~/.ssh/id_deploy
+          EOF
+          echo "  HostName ${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/config
+
+      - name: Upload release
+        run: |
+          rsync -az --delete \
+            --exclude .git \
+            --exclude .env \
+            --exclude var \
+            ./ "deploy-target:/srv/play-later/releases/${GITHUB_SHA}/"
+
+      - name: Activate release (migrate, symlink, reload)
+        run: |
+          ssh deploy-target /bin/sh -e <<EOF
+          cd /srv/play-later/releases/${GITHUB_SHA}
+          ln -sfn /srv/play-later/shared/.env .env
+          ln -sfn /srv/play-later/shared/var var
+          php vendor/bin/phinx migrate
+          PREVIOUS=\$(readlink /srv/play-later/current || true)
+          echo "\$PREVIOUS" > /srv/play-later/.previous-release
+          ln -sfn /srv/play-later/releases/${GITHUB_SHA} /srv/play-later/current
+          # Reload php-fpm so opcache picks up the new release immediately.
+          cd /srv/play-later/current && docker compose exec -T app kill -USR2 1
+          EOF
+
+      - name: Smoke check
+        id: smoke
+        run: |
+          sleep 3
+          curl -fsS -o /dev/null --retry 3 --retry-delay 5 https://play-later.com/
+
+      - name: Roll back on failure
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          ssh deploy-target /bin/sh -e <<'EOF'
+          PREVIOUS=$(cat /srv/play-later/.previous-release || true)
+          if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
+            ln -sfn "$PREVIOUS" /srv/play-later/current
+            cd /srv/play-later/current && docker compose exec -T app kill -USR2 1
+            echo "rolled back to $PREVIOUS"
+          else
+            echo "no previous release recorded; manual intervention required" >&2
+            exit 1
+          fi
+          EOF

@@ -1,0 +1,25 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+    <section class="auth-denied">
+        <h1>We couldn&rsquo;t log you in with Spotify</h1>
+
+        <p>
+            Play Later is currently running in Spotify&rsquo;s <strong>development mode</strong>,
+            which limits logins to a small allowlist of up to 5 invited Spotify accounts.
+            Your account isn&rsquo;t on that list yet, so Spotify rejected the login.
+        </p>
+
+        <p>
+            You can still browse every new release on the site without logging in &mdash;
+            and you can save albums for later using the local
+            <a href="/bin/">Music Bin</a>, which lives entirely in your browser.
+            No Spotify account required.
+        </p>
+
+        <p>
+            <a class="button" href="/bin/">Go to your Music Bin</a>
+            <a class="button button--secondary" href="/">Back to new releases</a>
+        </p>
+    </section>
+{% endblock %}

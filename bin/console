@@ -1,0 +1,26 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$settings = require dirname(__DIR__) . '/config/settings.php';
+
+date_default_timezone_set($settings['timezone']);
+
+$container = (require dirname(__DIR__) . '/config/container.php')($settings);
+
+$application = new Symfony\Component\Console\Application('play-later', '2.0.0');
+
+foreach ([
+    PlayLater\Console\IngestSpotifyTagNewCommand::class,
+    PlayLater\Console\EnrichAlbumsCommand::class,
+    PlayLater\Console\RefreshPopularityCommand::class,
+    PlayLater\Console\MigrateLegacyCommand::class,
+    PlayLater\Console\CachePruneCommand::class,
+] as $commandClass) {
+    $application->add($container->get($commandClass));
+}
+
+$application->run();

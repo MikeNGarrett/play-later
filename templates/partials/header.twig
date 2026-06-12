@@ -1,0 +1,43 @@
+{% set variant = header_variant|default('home') %}
+<header>
+  {% if variant == 'music-bin' %}
+    <h1><a href="/music-bin/">The Music Bin</a></h1>
+    <h2>Browse all new releases and save them for later</h2>
+  {% elseif variant == 'date' %}
+    <h1><a href="/">Play Later: by date</a></h1>
+    <h2>Browse newly released albums and save them for later</h2>
+  {% else %}
+    <h1><a href="/">Play Later</a></h1>
+    <h2>Browse newly released albums and save them for later</h2>
+  {% endif %}
+  <h3>Showing the most popular released albums on <a href="https://spotify.com/" target="_blank">Spotify</a>.</h3>
+  {% if variant == 'home' and week is defined and week %}
+    <h4>Current limits: Releases since last Friday ({{ week.from|date('Y-m-d') }}), no singles, no compilations.</h4>
+  {% elseif variant == 'date' and week is defined and week %}
+    <h4>Showing releases for the week of {{ week.from|date('F j, Y') }}.</h4>
+  {% elseif variant == 'music-bin' and date_filter is defined and date_filter and date_filter.current and week is defined and week %}
+    <h4>Current limits: Releases since last Friday ({{ week.from|date('Y-m-d') }}).</h4>
+  {% endif %}
+  {% if variant == 'home' %}
+    <p>
+      Want to remove the filters? Browse the full, unfiltered list on <a href="/music-bin/">The Music Bin</a>.
+    </p>
+  {% endif %}
+  <p>Once you log in to Spotify, The Play Later buttons add the selected album to a new (or existing) playlist called &ldquo;Play Later&rdquo;</p>
+  <div class="log-in-wrap">
+    {% if logged_in|default(false) and user|default(null) %}
+      <p class="logged-in-as">Logged in as {{ user.display_name }}</p>
+      <form action="/logout" method="post" class="logout-form">
+        <input type="hidden" name="csrf_name" value="{{ csrf.name|default('') }}">
+        <input type="hidden" name="csrf_value" value="{{ csrf.value|default('') }}">
+        <button type="submit" class="button log-in-button">Logout</button>
+      </form>
+    {% else %}
+      <a href="/spotify/" class="button log-in-button">Log In to Spotify</a>
+      <a href="/bin/" class="my-bin-link">My Bin (<span data-bin-count>0</span>)</a>
+    {% endif %}
+  </div>
+  {% if date_filter is defined and date_filter %}
+    {% include 'partials/date-filter.twig' %}
+  {% endif %}
+</header>

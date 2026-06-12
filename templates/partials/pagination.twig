@@ -1,0 +1,9 @@
+<nav class="pagination">
+  {% if pagination.prev_url %}
+    <a href="{{ pagination.prev_url }}" class="button offset prev">Previous {{ pagination.limit }}</a>
+  {% endif %}
+  <span class="page-number">Page {{ pagination.page }}</span>
+  {% if pagination.next_url %}
+    <a href="{{ pagination.next_url }}" class="button offset next">Next {{ pagination.limit }}</a>
+  {% endif %}
+</nav>

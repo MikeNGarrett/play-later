@@ -1,0 +1,27 @@
+# supercronic crontab for the play-later cron container.
+#
+# Times are interpreted in the container's timezone — the cron service sets
+# TZ=America/New_York in compose.yaml, so everything below is Eastern time
+# (release-day boundaries are Friday midnight ET).
+#
+# Console commands ping their own healthchecks.io URLs (see .env.example);
+# backup.sh pings HEALTHCHECKS_BACKUP_URL itself.
+
+# Ingest the day's spotify tag:new releases.
+5 0 * * * php /srv/app/bin/console app:ingest:spotify-tag-new
+
+# Enrich newly ingested albums (track counts, images, genres).
+5 1 * * * php /srv/app/bin/console app:enrich:albums --limit=500
+
+# Refresh popularity scores for recent releases.
+5 2 * * * php /srv/app/bin/console app:refresh:popularity
+
+# Backfill enrichment of the legacy archive. Remove this line once the
+# backfill queue drains (needs_enrichment count reaches ~0).
+15 3 * * * php /srv/app/bin/console app:enrich:albums --backfill --budget=3000
+
+# Nightly database dump (+ optional rclone offsite copy).
+30 3 * * * /srv/app/scripts/backup.sh
+
+# Weekly cache prune (Sunday 4am).
+0 4 * * 0 php /srv/app/bin/console app:cache:prune
