@@ -72,9 +72,14 @@ GitHub secrets: `SSH_PRIVATE_KEY` (deploy user), `DEPLOY_HOST`.
 The application `.env` lives only on the server at
 `/srv/play-later/shared/.env` (symlinked into each release) and is never in
 git. To rotate a secret (Spotify client secret, DB password): update the
-provider/database, edit the server `.env`, and `docker compose restart app
-cron` — no deploy needed. TLS is a Cloudflare Origin CA cert mounted from
+provider/database, edit the server `.env`, and `docker compose up -d
+--force-recreate app cron` — no deploy needed. (`restart` does **not** re-read
+`env_file`; only recreate does.) TLS is a Cloudflare Origin CA cert mounted from
 `docker/nginx/certs/` (gitignored); Cloudflare fronts the public edge.
+
+The shared `var/` directory on the server (`/srv/play-later/shared/var`) must be
+owned by uid 82 (`www-data`) — both php-fpm and the cron jobs run as that user:
+`chown -R 82:82 /srv/play-later/shared/var`.
 
 ## Backups & restore
 

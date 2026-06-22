@@ -15,8 +15,11 @@ final class AlbumRepository
     ) {}
 
     /**
-     * Full albums (4–24 tracks, or unknown track count) released in the
-     * given window, most popular first.
+     * Albums of type "album" released in the given window, most popular first.
+     *
+     * The homepage restricts to 4–24 tracks (or unknown count) — legacy
+     * home.php:285. The date archive does NOT (legacy date.php:155 filtered
+     * only type='album'), so it passes $restrictTracks = false.
      *
      * @return list<Album>
      */
@@ -25,12 +28,17 @@ final class AlbumRepository
         \DateTimeImmutable $to,
         int $offset = 0,
         int $limit = 100,
+        bool $restrictTracks = true,
     ): array {
+        $trackClause = $restrictTracks
+            ? ' AND (track_count IS NULL OR track_count BETWEEN 4 AND 24)'
+            : '';
+
         $sql = 'SELECT ' . self::COLUMNS . '
             FROM albums
             WHERE album_type = \'album\'
-              AND release_date BETWEEN :from AND :to
-              AND (track_count IS NULL OR track_count BETWEEN 4 AND 24)
+              AND release_date BETWEEN :from AND :to'
+            . $trackClause . '
             ORDER BY popularity DESC, release_date DESC
             LIMIT :offset, :limit';
 
@@ -45,8 +53,10 @@ final class AlbumRepository
     }
 
     /**
-     * Music-bin listing: all full albums, optionally constrained to a
-     * release window, most popular first.
+     * Music-bin listing: the unfiltered superset — every release (albums,
+     * singles, compilations), optionally constrained to a window, most
+     * popular first. Legacy all.php:279 applied no type or track filter;
+     * that's the whole point of the bin ("remove the filters").
      *
      * @return list<Album>
      */
@@ -56,12 +66,10 @@ final class AlbumRepository
         int $offset = 0,
         int $limit = 100,
     ): array {
-        $sql = 'SELECT ' . self::COLUMNS . '
-            FROM albums
-            WHERE album_type = \'album\'';
+        $sql = 'SELECT ' . self::COLUMNS . ' FROM albums';
 
         if ($from !== null && $to !== null) {
-            $sql .= ' AND release_date BETWEEN :from AND :to';
+            $sql .= ' WHERE release_date BETWEEN :from AND :to';
         }
 
         $sql .= ' ORDER BY popularity DESC LIMIT :offset, :limit';

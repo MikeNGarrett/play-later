@@ -7,6 +7,11 @@
 #
 # Local dev: cp compose.override.yaml.example compose.override.yaml
 
+# Pinned so deploys (which invoke compose through the /srv/play-later/current
+# symlink, whose realpath changes each release) always target the SAME project
+# and recreate its containers rather than spawning a new project per release.
+name: play-later
+
 services:
   nginx:
     image: nginx:1.27-alpine

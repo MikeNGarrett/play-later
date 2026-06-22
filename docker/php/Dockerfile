@@ -12,12 +12,21 @@ COPY opcache.ini /usr/local/etc/php/conf.d/zz-opcache.ini
 
 WORKDIR /srv/app
 
+# Run php-fpm workers AND the cron jobs as the same uid (www-data, 82) so the
+# shared var/ mount (cache, locks, sessions, logs) never has cross-uid
+# ownership conflicts. The fpm master still starts as root to drop privileges;
+# on the bind-mounted var/, ensure the host dir is owned by uid 82 (see README).
+RUN mkdir -p /srv/app/var && chown -R www-data:www-data /srv/app/var
+USER www-data
+
 
 # ---------------------------------------------------------------------------
 # Cron target: same PHP runtime + supercronic running the schedule.
 # Build with: docker build --target cron ...
 # ---------------------------------------------------------------------------
 FROM app AS cron
+
+USER root
 
 # mariadb-client provides mariadb-dump for scripts/backup.sh;
 # curl for healthchecks pings; ca-certificates for rclone/curl TLS.
@@ -37,5 +46,8 @@ RUN set -eux; \
         "https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${sc_arch}"; \
     echo "${sc_sha1}  /usr/local/bin/supercronic" | sha1sum -c -; \
     chmod +x /usr/local/bin/supercronic
+
+# Drop back to www-data so scheduled jobs share the fpm worker uid.
+USER www-data
 
 CMD ["supercronic", "/etc/supercronic/crontab"]

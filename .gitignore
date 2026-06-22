@@ -1,6 +1,7 @@
 /vendor/
 /.env
 /.env.local
+/compose.override.yaml
 /var/cache/*
 /var/log/*
 /var/sessions/*

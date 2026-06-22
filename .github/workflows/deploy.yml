@@ -89,20 +89,24 @@ jobs:
             --exclude .git \
             --exclude .env \
             --exclude var \
+            --exclude compose.override.yaml \
             ./ "deploy-target:/srv/play-later/releases/${GITHUB_SHA}/"
 
-      - name: Activate release (migrate, symlink, reload)
+      - name: Activate release (symlink, recreate, migrate)
         run: |
           ssh deploy-target /bin/sh -e <<EOF
           cd /srv/play-later/releases/${GITHUB_SHA}
           ln -sfn /srv/play-later/shared/.env .env
           ln -sfn /srv/play-later/shared/var var
-          php vendor/bin/phinx migrate
           PREVIOUS=\$(readlink /srv/play-later/current || true)
           echo "\$PREVIOUS" > /srv/play-later/.previous-release
           ln -sfn /srv/play-later/releases/${GITHUB_SHA} /srv/play-later/current
-          # Reload php-fpm so opcache picks up the new release immediately.
-          cd /srv/play-later/current && docker compose exec -T app kill -USR2 1
+          # Recreate (not exec/reload): the bind mount and env_file are resolved
+          # at container-create time, so a symlink flip is only picked up when the
+          # containers are recreated. This also re-reads .env and recreates nginx.
+          cd /srv/play-later/current
+          docker compose up -d --force-recreate --remove-orphans
+          docker compose exec -T app vendor/bin/phinx migrate
           EOF
 
       - name: Smoke check
@@ -118,7 +122,10 @@ jobs:
           PREVIOUS=$(cat /srv/play-later/.previous-release || true)
           if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
             ln -sfn "$PREVIOUS" /srv/play-later/current
-            cd /srv/play-later/current && docker compose exec -T app kill -USR2 1
+            cd /srv/play-later/current
+            ln -sfn /srv/play-later/shared/.env .env
+            ln -sfn /srv/play-later/shared/var var
+            docker compose up -d --force-recreate --remove-orphans
             echo "rolled back to $PREVIOUS"
           else
             echo "no previous release recorded; manual intervention required" >&2

@@ -41,12 +41,13 @@ ping_hc /start
 mkdir -p "$BACKUP_DIR"
 DUMP_FILE="$BACKUP_DIR/play_later_$(date +%F).sql.gz"
 
-if ! mariadb-dump \
+# Pass the password via MYSQL_PWD, not -p, so it never appears in the process
+# table (`ps` / /proc/<pid>/cmdline) for the duration of the dump.
+if ! MYSQL_PWD="$DB_PASS" mariadb-dump \
     --single-transaction \
     --routines \
     -h "$DB_HOST" \
     -u "$DB_USER" \
-    -p"$DB_PASS" \
     "$DB_NAME" | gzip > "$DUMP_FILE"; then
     rm -f "$DUMP_FILE"
     fail

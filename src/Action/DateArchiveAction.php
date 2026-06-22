@@ -72,7 +72,8 @@ final class DateArchiveAction
         $queryParams = $request->getQueryParams();
         $offset = $this->parseOffset($queryParams);
 
-        $albums = $this->albums->findReleasedBetween($window['from'], $window['to'], $offset, self::PAGE_LIMIT);
+        // Legacy date.php filtered only type='album', never track count.
+        $albums = $this->albums->findReleasedBetween($window['from'], $window['to'], $offset, self::PAGE_LIMIT, restrictTracks: false);
         $pagination = $this->buildPagination($queryParams, $offset, self::PAGE_LIMIT);
 
         return $this->twig->render($response, 'date.twig', $this->buildContext($request, $this->auth, $this->csrf) + [
