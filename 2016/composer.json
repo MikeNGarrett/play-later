@@ -1,0 +1,6 @@
+{
+    "require": {
+        "jwilsson/spotify-web-api-php": "^1.5",
+        "phpfastcache/phpfastcache": "^5.0"
+    }
+}
