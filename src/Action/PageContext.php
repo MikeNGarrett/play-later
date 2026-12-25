@@ -169,7 +169,7 @@ trait PageContext
             return $playlists->albumIdSet($user['id']);
         } catch (\Throwable $e) {
             $logger->warning('Could not load playlist album set; rendering page without it.', [
-                'exception' => $e,
+                'exception' => $e::class,
                 'user_id' => $user['id'],
             ]);
 

@@ -26,10 +26,13 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 
+# Keep application credentials out of dump, compression and offsite subprocesses.
+unset SPOTIFY_CLIENT_SECRET SPOTIFY_CLIENT_SECRET_FILE DB_ROOT_PASS
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_NAME="${DB_NAME:?DB_NAME is required}"
 DB_USER="${DB_USER:?DB_USER is required}"
-DB_PASS="${DB_PASS:?DB_PASS is required}"
+dump_password="${DB_PASS:?DB_PASS is required}"
+unset DB_PASS
 HC_URL="${HEALTHCHECKS_BACKUP_URL:-}"
 DUMP_BIN="${DUMP_BIN:-}"
 
@@ -65,7 +68,7 @@ DUMP_FILE="$BACKUP_DIR/play_later_$(date +%F).sql.gz"
 
 # Pass the password via MYSQL_PWD, not -p, so it never appears in the process
 # table (`ps` / /proc/<pid>/cmdline) for the duration of the dump.
-if ! MYSQL_PWD="$DB_PASS" "$DUMP_BIN" \
+if ! MYSQL_PWD="$dump_password" "$DUMP_BIN" \
     --single-transaction \
     --no-tablespaces \
     --routines \

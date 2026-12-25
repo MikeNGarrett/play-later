@@ -17,9 +17,10 @@ final class ClientFactory
 {
     private readonly QuotaAwareAccountsRequest $accountsRequest;
 
+    /** @param \Closure(): string $clientSecret */
     public function __construct(
         private readonly string $clientId,
-        private readonly string $clientSecret,
+        private readonly \Closure $clientSecret,
         private readonly string $redirectUri,
         private readonly Psr16Cache $cache,
         private readonly LockFactory $locks,
@@ -31,10 +32,14 @@ final class ClientFactory
 
     public function makeSession(): Session
     {
-        return new Session($this->clientId, $this->clientSecret, $this->redirectUri, $this->accountsRequest);
+        if (trim($this->clientId) === '') {
+            throw new SpotifyAuthorizationUnavailableException();
+        }
+
+        return new Session($this->clientId, ($this->clientSecret)(), $this->redirectUri, $this->accountsRequest);
     }
 
-    public function makeApi(?string $accessToken = null): SpotifyWebAPI
+    public function makeApi(#[\SensitiveParameter] ?string $accessToken = null): SpotifyWebAPI
     {
         $api = new QuotaAwareSpotifyApi($this->cache, $this->locks, $this->apiTransport);
 

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Monthly restore test for Play Later backups.
 #
 # A backup that has never been restored is a hope, not a backup. Run this on
@@ -24,7 +24,7 @@ BACKUP_DIR="${BACKUP_DIR:-$APP_ROOT/var/backups}"
 DB_NAME="${DB_NAME:-play_later}"
 RESTORE_MIN_ROWS="${RESTORE_MIN_ROWS:-100000}"
 CONTAINER="play-later-restore-test"
-ROOT_PASS="restore-test-only"
+ROOT_PASS=$(openssl rand -hex 24)
 
 DUMP_FILE="${1:-$(ls -1t "$BACKUP_DIR"/play_later_*.sql.gz 2>/dev/null | head -n1 || true)}"
 
@@ -41,8 +41,8 @@ cleanup() {
 trap cleanup EXIT
 
 cleanup
-docker run -d --name "$CONTAINER" \
-    -e MARIADB_ROOT_PASSWORD="$ROOT_PASS" \
+MARIADB_ROOT_PASSWORD="$ROOT_PASS" docker run -d --name "$CONTAINER" \
+    -e MARIADB_ROOT_PASSWORD \
     -e MARIADB_DATABASE="$DB_NAME" \
     mariadb:11.4 >/dev/null
 
@@ -58,11 +58,11 @@ until docker exec "$CONTAINER" healthcheck.sh --connect --innodb_initialized >/d
 done
 
 echo "restore-test: importing dump..."
-gunzip -c "$DUMP_FILE" | docker exec -i "$CONTAINER" \
-    mariadb -uroot -p"$ROOT_PASS" "$DB_NAME"
+gunzip -c "$DUMP_FILE" | MYSQL_PWD="$ROOT_PASS" docker exec -i -e MYSQL_PWD "$CONTAINER" \
+    mariadb -uroot "$DB_NAME"
 
 query() {
-    docker exec "$CONTAINER" mariadb -uroot -p"$ROOT_PASS" -N -B "$DB_NAME" -e "$1"
+    MYSQL_PWD="$ROOT_PASS" docker exec -e MYSQL_PWD "$CONTAINER" mariadb -uroot -N -B "$DB_NAME" -e "$1"
 }
 
 ROWS="$(query 'SELECT COUNT(*) FROM albums;')"

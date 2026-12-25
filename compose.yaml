@@ -70,7 +70,7 @@ services:
       MARIADB_USER: ${DB_USER:-play_later}
       MARIADB_PASSWORD: ${DB_PASS:?set DB_PASS in .env}
       # Set DB_ROOT_PASS in the server .env (not in .env.example).
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS:-change-me-root}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS:?set DB_ROOT_PASS in .env}
     volumes:
       - db-data:/var/lib/mysql
     healthcheck:

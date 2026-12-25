@@ -1,6 +1,15 @@
 /vendor/
-/.env
-/.env.local
+.env
+.env.*
+!.env.example
+*.env
+*.env.*
+!*.env.example
+/secrets/
+*.key
+*.pem
+*.p12
+spotify-config.php
 /compose.override.yaml
 /var/cache/*
 /var/log/*

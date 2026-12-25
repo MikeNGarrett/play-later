@@ -29,7 +29,7 @@ final class PlaylistContractTest extends TestCase
         $cache = new Psr16Cache(new ArrayAdapter());
         $accounts = $this->createMock(Request::class);
         $accounts->expects(self::never())->method('account');
-        $factory = new ClientFactory('fixture', 'fixture', 'https://example.test', $cache, new LockFactory(new FlockStore(sys_get_temp_dir())), $accounts, $request);
+        $factory = new ClientFactory('fixture', static fn(): string => 'fixture', 'https://example.test', $cache, new LockFactory(new FlockStore(sys_get_temp_dir())), $accounts, $request);
         $auth = new AuthService($factory, [], new NullLogger());
         return [new PlaylistService($auth, $cache, new NullLogger(), 'Play Later'), $cache];
     }

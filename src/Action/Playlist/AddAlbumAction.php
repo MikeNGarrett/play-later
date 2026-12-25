@@ -66,7 +66,6 @@ final class AddAlbumAction
                 'album_id' => $albumId,
                 'user_id' => $user['id'] ?? null,
                 'status' => $e->getCode(),
-                'message' => $e->getMessage(),
             ]);
 
             return $this->json($response, 502, ['ok' => false, 'error' => 'spotify']);

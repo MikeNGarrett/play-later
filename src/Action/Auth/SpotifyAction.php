@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PlayLater\Action\Auth;
 
 use PlayLater\Spotify\AuthService;
+use PlayLater\Spotify\SpotifyAuthorizationUnavailableException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
@@ -24,6 +25,15 @@ final class SpotifyAction
     ) {}
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        try {
+            return $this->authenticate($request, $response);
+        } catch (SpotifyAuthorizationUnavailableException $e) {
+            return $this->twig->render($response->withStatus(503)->withHeader('Retry-After', (string) $e->retryAfter), 'error/500.twig');
+        }
+    }
+
+    private function authenticate(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $params = $request->getQueryParams();
 

@@ -85,7 +85,7 @@ final class ReleaseIngestor
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
-            $this->logger->error('Ingest chunk failed; rolled back.', ['exception' => $e]);
+            $this->logger->error('Ingest chunk failed; rolled back.', ['exception' => $e::class, 'code' => $e->getCode()]);
 
             throw $e;
         }

@@ -11,6 +11,7 @@ use PlayLater\Spotify\ClientFactory;
 use PlayLater\Spotify\PlaylistService;
 use PlayLater\Spotify\SpotifyAuthorizationUnavailableException;
 use PlayLater\Spotify\SpotifyWaitException;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Response;
@@ -36,9 +37,51 @@ final class AuthReliabilityTest extends TestCase
     {
         $cache = new Psr16Cache(new ArrayAdapter());
         $locks = new LockFactory(new FlockStore(sys_get_temp_dir()));
-        $factory = new ClientFactory('fixture', 'fixture', 'https://example.test/callback', $cache, $locks, $accounts);
+        $factory = new ClientFactory('fixture', static fn(): string => 'fixture', 'https://example.test/callback', $cache, $locks, $accounts);
         return [new AuthService($factory, [], new NullLogger()), $cache, $locks];
     }
+    public function testRefreshUsesRotatedSecretAndRetainsTheUserGrant(): void
+    {
+        $secret = 'synthetic-old';
+        $cache = new Psr16Cache(new ArrayAdapter());
+        $locks = new LockFactory(new FlockStore(sys_get_temp_dir()));
+        $accounts = $this->createMock(Request::class);
+        $accounts->expects(self::once())->method('account')->willReturnCallback(
+            static function ($method, $uri, $params, $headers) {
+                self::assertSame('refresh_token', $params['grant_type']);
+                self::assertSame('synthetic-refresh', $params['refresh_token']);
+                self::assertSame('Basic ' . base64_encode('fixture:synthetic-rotated'), $headers['Authorization']);
+
+                return ['body' => (object) ['access_token' => 'renewed', 'expires_in' => 3600]];
+            },
+        );
+        $factory = new ClientFactory('fixture', static function () use (&$secret): string {
+            return $secret;
+        }, 'https://example.test/callback', $cache, $locks, $accounts);
+        $auth = new AuthService($factory, [], new NullLogger());
+        $secret = 'synthetic-rotated';
+        self::assertNotNull($auth->api());
+        self::assertSame('renewed', $_SESSION['spotify']['access_token']);
+        self::assertSame('synthetic-refresh', $_SESSION['spotify']['refresh_token']);
+    }
+
+    public function testCallbackNeverLogsProviderBody(): void
+    {
+        $cache = new Psr16Cache(new ArrayAdapter());
+        $locks = new LockFactory(new FlockStore(sys_get_temp_dir()));
+        $accounts = $this->createMock(Request::class);
+        $accounts->method('account')->willReturn(['body' => (object) ['access_token' => 'synthetic', 'refresh_token' => 'synthetic-refresh', 'expires_in' => 3600]]);
+        $api = $this->createMock(Request::class);
+        $api->expects(self::once())->method('api')->willThrowException(new SpotifyWebAPIException('private provider detail', 403));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('Spotify OAuth callback failed.', ['status' => 403]);
+        $factory = new ClientFactory('fixture', static fn(): string => 'fixture', 'https://example.test/callback', $cache, $locks, $accounts, $api);
+        $auth = new AuthService($factory, [], $logger);
+        $_SESSION['oauth_state'] = 'fixture';
+        $_SESSION['oauth_verifier'] = 'fixture';
+        self::assertFalse($auth->handleCallback('synthetic-code', 'fixture'));
+    }
+
     public function testTemporaryFailurePreservesSessionAndSharedHoldPreventsAnotherRefresh(): void
     {
         $before = $_SESSION;
@@ -57,7 +100,7 @@ final class AuthReliabilityTest extends TestCase
         }
         $notCalled = $this->createMock(Request::class);
         $notCalled->expects(self::never())->method('account');
-        $other = new AuthService(new ClientFactory('fixture', 'fixture', 'https://example.test/callback', $cache, $locks, $notCalled), [], new NullLogger());
+        $other = new AuthService(new ClientFactory('fixture', static fn(): string => 'fixture', 'https://example.test/callback', $cache, $locks, $notCalled), [], new NullLogger());
         $this->expectException(SpotifyAuthorizationUnavailableException::class);
         $other->api();
     }

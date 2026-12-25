@@ -24,6 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check for committed credentials
+        run: python3 scripts/check-credentials.py
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -122,6 +125,11 @@ jobs:
           rsync -az --delete \
             --exclude .git \
             --exclude .env \
+            --exclude '.env.*' \
+            --exclude '*.env' \
+            --exclude '*.env.*' \
+            --exclude secrets \
+            --exclude spotify-config.php \
             --exclude var \
             --exclude compose.override.yaml \
             ./ "deploy-target:/srv/play-later/releases/${GITHUB_SHA}/"

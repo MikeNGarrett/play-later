@@ -74,9 +74,15 @@ abstract class LockedCommand extends Command
 
             return Command::SUCCESS;
         } catch (\Throwable $e) {
-            $this->logger->error(sprintf('%s failed: %s', $name, $e->getMessage()), ['exception' => $e]);
-            $output->writeln(sprintf('<error>%s failed: %s</error>', $name, $e->getMessage()));
-            $this->healthchecks->fail($pingUrl, $e->getMessage());
+            $this->logger->error('Command failed.', [
+                'command' => $name,
+                'exception' => $e::class,
+                'code' => $e->getCode(),
+                'file' => basename($e->getFile()),
+                'line' => $e->getLine(),
+            ]);
+            $output->writeln(sprintf('<error>%s failed.</error>', $name));
+            $this->healthchecks->fail($pingUrl, $name . ' failed.');
 
             return Command::FAILURE;
         } finally {

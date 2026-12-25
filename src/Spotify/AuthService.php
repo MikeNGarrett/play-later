@@ -52,7 +52,7 @@ final class AuthService
     /**
      * Complete the OAuth round-trip: validate state, exchange the code, load the user.
      */
-    public function handleCallback(string $code, string $state): bool
+    public function handleCallback(#[\SensitiveParameter] string $code, #[\SensitiveParameter] string $state): bool
     {
         $expectedState = $_SESSION['oauth_state'] ?? null;
         $verifier = $_SESSION['oauth_verifier'] ?? null;
@@ -91,7 +91,6 @@ final class AuthService
             // 403 here typically means the account is not on the dev-mode allowlist.
             $this->logger->warning('Spotify OAuth callback failed.', [
                 'status' => $e->getCode(),
-                'message' => $e->getMessage(),
             ]);
 
             return false;
@@ -163,7 +162,7 @@ final class AuthService
     /**
      * @return array{access_token: string, refresh_token: string, expires_at: int}|null
      */
-    private function refreshTokens(string $refreshToken): ?array
+    private function refreshTokens(#[\SensitiveParameter] string $refreshToken): ?array
     {
         if ($refreshToken === '') {
             $this->clearAuthSession();

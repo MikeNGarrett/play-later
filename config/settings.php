@@ -7,7 +7,12 @@ use Symfony\Component\Dotenv\Dotenv;
 $root = dirname(__DIR__);
 
 if (is_file($root . '/.env')) {
-    (new Dotenv())->usePutenv(false)->loadEnv($root . '/.env');
+    try {
+        (new Dotenv())->usePutenv(false)->loadEnv($root . '/.env');
+    } catch (\Symfony\Component\Dotenv\Exception\ExceptionInterface) {
+        // Dotenv format errors can include adjacent lines of the secret file.
+        throw new RuntimeException('Unable to load the application environment.');
+    }
 }
 
 $env = static fn(string $key, ?string $default = null): ?string => $_ENV[$key] ?? $_SERVER[$key] ?? $default;
@@ -15,7 +20,7 @@ $env = static fn(string $key, ?string $default = null): ?string => $_ENV[$key] ?
 return [
     'root' => $root,
     'env' => $env('APP_ENV', 'prod'),
-    'debug' => filter_var($env('APP_DEBUG', '0'), FILTER_VALIDATE_BOOL),
+    'debug' => $env('APP_ENV', 'prod') !== 'prod' && filter_var($env('APP_DEBUG', '0'), FILTER_VALIDATE_BOOL),
     'url' => rtrim((string) $env('APP_URL', 'https://play-later.com'), '/'),
     'timezone' => $env('APP_TIMEZONE', 'America/New_York'),
     'db' => [
@@ -27,7 +32,6 @@ return [
     ],
     'spotify' => [
         'client_id' => $env('SPOTIFY_CLIENT_ID', ''),
-        'client_secret' => $env('SPOTIFY_CLIENT_SECRET', ''),
         'redirect_uri' => $env('SPOTIFY_REDIRECT_URI', 'https://play-later.com/spotify/'),
         'scopes' => [
             'playlist-read-private',

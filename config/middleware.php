@@ -49,7 +49,12 @@ return static function (App $app, ContainerInterface $container): void {
     if (!$settings['debug']) {
         $errorMiddleware->setDefaultErrorHandler(
             function ($request, Throwable $exception) use ($container) {
-                $container->get(LoggerInterface::class)->error($exception->getMessage(), ['exception' => $exception]);
+                $container->get(LoggerInterface::class)->error('Request failed.', [
+                    'exception' => $exception::class,
+                    'code' => $exception->getCode(),
+                    'file' => basename($exception->getFile()),
+                    'line' => $exception->getLine(),
+                ]);
                 $response = (new Slim\Psr7\Factory\ResponseFactory())->createResponse(500);
 
                 return $container->get(Twig::class)->render($response, 'error/500.twig');

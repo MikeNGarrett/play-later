@@ -16,7 +16,8 @@ production target is native Apache + PHP-FPM with release directories under
 Requirements: Docker (Compose v2) and PHP 8.3+ with Composer on the host.
 
 ```sh
-cp .env.example .env                                  # fill in Spotify credentials + DB_PASS
+umask 077
+cp .env.example .env  # Set unique DB_PASS and DB_ROOT_PASS values locally.
 cp compose.override.yaml.example compose.override.yaml
 composer install
 docker compose up -d
@@ -26,10 +27,14 @@ docker compose exec app vendor/bin/phinx migrate
 The site is at <http://localhost:8080>. MariaDB is exposed on `localhost:3306`
 for GUI clients (dev override only).
 
-**Spotify credentials:** use the grandfathered Spotify app (rotate the secret in
-the developer dashboard if needed — never create a new app, new client IDs lose
-grandfathered API access). The redirect URI for dev is
-`http://localhost:8080/spotify/`.
+Use development-only Spotify credentials and a registered redirect URI for
+local login. Leave credentials empty for offline tests. Keep production
+credentials off developer machines and out of PHP, Git, logs and CI.
+
+Run `python3 scripts/check-credentials.py` to check the staged tree. If this
+clone has no existing hooks, enable the included check before committing with
+`git config --local core.hooksPath .githooks`. CI repeats the check. It catches
+common credential patterns and private files. Review staged changes as well.
 
 **Seeding:** a fresh database is empty. Either restore a production dump
 (`gunzip -c dump.sql.gz | docker compose exec -T db mariadb -u... play_later`),
@@ -101,10 +106,36 @@ These templates describe the native deployment layout. Confirm current host sett
 - `deploy/env/shared.env.example`: template for the shared server `.env`
 - `deploy/sudoers/play-later-deploy`: minimum sudoers example for service reloads
 
-To rotate a secret (Spotify client secret, DB password): update the
-provider/database first, edit `/srv/play-later/shared/.env`, then reload the
-dedicated PHP-FPM pool and any cron environment that depends on the value. The
-cutover definition of done includes rotating the exposed Spotify secret.
+### Spotify credential rotation
+
+The current app uses `config/settings.php` and the shared environment.
+The historical `spotify-config.php` files belong to the retired site.
+Never paste a secret into those files.
+
+Keep the existing client ID. Choose one secret source per environment.
+
+- Existing installations can continue using `SPOTIFY_CLIENT_SECRET` in the
+  protected shared environment. Limit it to the owner and the runtime group.
+- After deploying file support, set `SPOTIFY_CLIENT_SECRET_FILE` to an absolute
+  path outside the checkout and web root, such as
+  `/srv/play-later/shared/secrets/spotify-client-secret`. Leave the direct
+  variable empty. Use a protected directory with a trusted owner and grant
+  read access only to the application. Use mode 0600 or 0640. The file holds
+  only the secret with an optional final newline. In containers, mount it
+  read-only at the configured path for each consumer.
+
+Rotate in the existing Spotify app. Use a secret manager or a protected editor
+to replace the value atomically. Avoid command arguments, shell history and
+editor backups. Check access as the runtime user. The native app reads its
+configuration on new requests. Recreate containers or restart persistent
+workers if they inherit credentials at startup.
+
+Check a new login and an existing session refresh. A successful login alone
+does not exercise the refresh credential. Check playlist reads without adding
+tracks. If the app rejects the replacement, check the selected source and
+permissions without printing either secret. Keep using the rotated credential
+for rollback. Before reverting to an older release without file support, put
+that credential back in the protected direct setting and unset the file path.
 
 The shared `var/` directory on the server (`/srv/play-later/shared/var`) must be
 writable by `www-data`, because both PHP-FPM and cron jobs write logs, cache,

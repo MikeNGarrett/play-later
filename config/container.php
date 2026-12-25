@@ -17,6 +17,7 @@ use PlayLater\Ingest\ReleaseIngestor;
 use PlayLater\Ingest\SpotifyTagNewProvider;
 use PlayLater\Spotify\AuthService;
 use PlayLater\Spotify\ClientFactory;
+use PlayLater\Spotify\ClientSecret;
 use PlayLater\Spotify\PlaylistService;
 use PlayLater\Spotify\SpotifyClient;
 use PlayLater\Support\Healthchecks;
@@ -109,7 +110,7 @@ return static function (array $settings): ContainerInterface {
 
         ClientFactory::class => static fn(ContainerInterface $c): ClientFactory => new ClientFactory(
             $settings['spotify']['client_id'],
-            $settings['spotify']['client_secret'],
+            ClientSecret::read(...),
             $settings['spotify']['redirect_uri'],
             $c->get('cache.spotify'),
             $c->get(LockFactory::class),

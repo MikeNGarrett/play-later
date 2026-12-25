@@ -42,7 +42,7 @@ final class SpotifyTagNewProvider implements NewReleaseProviderInterface
 
             return true;
         } catch (\Throwable $e) {
-            $this->logger->warning('Spotify tag:new probe failed.', ['exception' => $e]);
+            $this->logger->warning('Spotify tag:new probe failed.', ['exception' => $e::class, 'code' => $e->getCode()]);
 
             return false;
         }
@@ -67,7 +67,7 @@ final class SpotifyTagNewProvider implements NewReleaseProviderInterface
             } catch (\Throwable $e) {
                 $this->logger->warning('tag:new search page failed; stopping scan.', [
                     'page' => $pageNo,
-                    'exception' => $e,
+                    'exception' => $e::class,
                 ]);
 
                 return;
