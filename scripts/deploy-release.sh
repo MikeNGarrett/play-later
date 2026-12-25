@@ -30,13 +30,13 @@ if grep -Eq '^[[:space:]]*(export[[:space:]]+)?DB_PASS_FILE=.' "$SHARED_DIR/.env
     fail "target lacks DB_PASS_FILE support. Check the shared configuration before switching releases."
 fi
 
-install -d -m 2770 \
-    "$SHARED_DIR/var" \
-    "$SHARED_DIR/var/backups" \
-    "$SHARED_DIR/var/cache" \
-    "$SHARED_DIR/var/lock" \
-    "$SHARED_DIR/var/log" \
-    "$SHARED_DIR/var/sessions"
+# Provision these once as root. Deploys must preserve private session modes and ACLs.
+[ ! -L "$SHARED_DIR/var" ] || fail "shared var may not be a symlink"
+for component in . backups cache lock log sessions; do
+    dir="$SHARED_DIR/var/$component"
+    [ -d "$dir" ] && [ ! -L "$dir" ] || fail "missing or linked runtime directory: $dir"
+    [ "$(stat -c '%U:%G' "$dir")" = 'cn-play-later:cn-play-later' ] || fail "unexpected runtime owner: $dir"
+done
 
 rm -f "$RELEASE_DIR/.env"
 rm -rf "$RELEASE_DIR/var"

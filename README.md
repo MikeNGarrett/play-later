@@ -102,7 +102,7 @@ These templates describe the native deployment layout. Confirm current host sett
 
 - `deploy/apache/play-later.vhost.conf`: Apache front-controller vhost
 - `deploy/php-fpm/play-later.conf`: dedicated PHP-FPM pool
-- `deploy/cron/play-later.crontab`: native cron schedule
+- `deploy/cron/play-later.crontab`: disabled historical cron examples
 - `deploy/env/shared.env.example`: template for the shared server `.env`
 - `deploy/sudoers/play-later-deploy`: minimum sudoers example for service reloads
 
@@ -153,9 +153,23 @@ permissions without printing either secret. Keep using the rotated credential
 for rollback. Before reverting to an older release without file support, put
 that credential back in the protected direct setting and unset the file path.
 
-The shared `var/` directory on the server (`/srv/play-later/shared/var`) must be
-writable by `www-data`, because both PHP-FPM and cron jobs write logs, cache,
-locks, sessions, and backups there.
+### Native PHP account
+
+Use a dedicated non-login user and group named `cn-play-later` for PHP-FPM and
+the PHP side of the Friday catalog import. The Node exporter retains its own
+identity. Keep `cn-play-later` out of the `www-data` and Friday groups. Apache uses
+`www-data` for public files and the FPM socket only.
+
+Give `cn-play-later` read access to release code and the protected environment.
+Keep code and credentials outside its write access. Provision the shared
+runtime tree once as `cn-play-later:cn-play-later` with mode 2770 on `var/` and its
+`backups`, `cache`, `lock` and `log` directories. Keep `sessions` private
+to the runtime user (2700). Keep the shared environment and secret files
+root-owned with group `cn-play-later` and mode 0640 inside protected directories.
+Preserve any restricted administrative ACLs during rotation. Before switching
+releases or reverting, check the runtime can read the target code, connect
+to the database and write its own runtime directories. Keep the legacy
+Spotify ingestion schedule disabled.
 
 ## Historical staging procedure
 
