@@ -106,6 +106,22 @@ These templates describe the native deployment layout. Confirm current host sett
 - `deploy/env/shared.env.example`: template for the shared server `.env`
 - `deploy/sudoers/play-later-deploy`: minimum sudoers example for service reloads
 
+### Production database password
+
+Deploy file support before changing the shared environment. Set
+`DB_PASS_FILE=/srv/play-later/shared/secrets/db-password` there and remove
+`DB_PASS` in the same edit. Keep the file outside all releases and web roots.
+Use a root-owned directory (0750) and a regular file (0640) readable by the
+runtime group. Store one raw password, without quotes, with an optional final
+newline. Replace it atomically. Never pass the value as a command argument.
+
+The web app, Friday importer, Phinx and native backup use the same loader.
+The backup needs PHP 8.3+ on PATH or a configured `PHP_BIN` in file mode.
+Check a database-backed request and Phinx status after switching. For a
+rollback to a release without file support, restore the current password as
+`DB_PASS` in the protected shared environment and remove `DB_PASS_FILE`
+before changing the release link. Local Compose still uses `DB_PASS`.
+
 ### Spotify credential rotation
 
 The current app uses `config/settings.php` and the shared environment.

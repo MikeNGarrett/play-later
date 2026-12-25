@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use PlayLater\Support\ProtectedSecret;
+
 $settings = require __DIR__ . '/config/settings.php';
 
 return [
@@ -17,7 +19,7 @@ return [
             'port' => $settings['db']['port'],
             'name' => $settings['db']['name'],
             'user' => $settings['db']['user'],
-            'pass' => $settings['db']['pass'],
+            'pass' => ProtectedSecret::read('DB_PASS'),
             'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci',
         ],

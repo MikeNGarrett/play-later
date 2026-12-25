@@ -25,6 +25,11 @@ fail() {
 [ -d "$RELEASE_DIR" ] || fail "missing release dir: $RELEASE_DIR"
 [ -f "$SHARED_DIR/.env" ] || fail "missing shared env: $SHARED_DIR/.env"
 
+[ -r "$SHARED_DIR/.env" ] || fail "cannot check shared environment"
+if grep -Eq '^[[:space:]]*(export[[:space:]]+)?DB_PASS_FILE=.' "$SHARED_DIR/.env" && [ ! -f "$RELEASE_DIR/src/Support/ProtectedSecret.php" ]; then
+    fail "target lacks DB_PASS_FILE support. Check the shared configuration before switching releases."
+fi
+
 install -d -m 2770 \
     "$SHARED_DIR/var" \
     "$SHARED_DIR/var/backups" \

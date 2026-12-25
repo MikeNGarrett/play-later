@@ -31,8 +31,23 @@ unset SPOTIFY_CLIENT_SECRET SPOTIFY_CLIENT_SECRET_FILE DB_ROOT_PASS
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_NAME="${DB_NAME:?DB_NAME is required}"
 DB_USER="${DB_USER:?DB_USER is required}"
-dump_password="${DB_PASS:?DB_PASS is required}"
-unset DB_PASS
+if [ -n "${DB_PASS_FILE:-}" ]; then
+    export DB_PASS_FILE
+    dump_password=$("${PHP_BIN:-php}" -d variables_order=EGPCS -r '
+        require $argv[1];
+        try {
+            echo \PlayLater\Support\ProtectedSecret::read("DB_PASS");
+        } catch (\Throwable) {
+            exit(1);
+        }
+    ' "$SCRIPT_DIR/../src/Support/ProtectedSecret.php") || {
+        echo "backup: database password unavailable" >&2
+        exit 1
+    }
+else
+    dump_password="${DB_PASS:?DB_PASS is required}"
+fi
+unset DB_PASS DB_PASS_FILE
 HC_URL="${HEALTHCHECKS_BACKUP_URL:-}"
 DUMP_BIN="${DUMP_BIN:-}"
 

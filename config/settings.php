@@ -28,7 +28,6 @@ return [
         'port' => (int) $env('DB_PORT', '3306'),
         'name' => $env('DB_NAME', 'play_later'),
         'user' => $env('DB_USER', 'play_later'),
-        'pass' => $env('DB_PASS', ''),
     ],
     'spotify' => [
         'client_id' => $env('SPOTIFY_CLIENT_ID', ''),

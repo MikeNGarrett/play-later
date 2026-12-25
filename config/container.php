@@ -21,6 +21,7 @@ use PlayLater\Spotify\ClientSecret;
 use PlayLater\Spotify\PlaylistService;
 use PlayLater\Spotify\SpotifyClient;
 use PlayLater\Support\Healthchecks;
+use PlayLater\Support\ProtectedSecret;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use Slim\Csrf\Guard;
@@ -61,7 +62,7 @@ return static function (array $settings): ContainerInterface {
             $db = $settings['db'];
             $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $db['host'], $db['port'], $db['name']);
 
-            return new PDO($dsn, $db['user'], $db['pass'], [
+            return new PDO($dsn, $db['user'], ProtectedSecret::read('DB_PASS'), [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,

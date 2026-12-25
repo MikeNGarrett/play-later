@@ -21,6 +21,11 @@ fail() {
 [ -n "$PREVIOUS_RELEASE" ] || fail "no previous release recorded"
 [ -d "$PREVIOUS_RELEASE" ] || fail "previous release missing: $PREVIOUS_RELEASE"
 
+[ -r "$SHARED_DIR/.env" ] || fail "cannot check shared environment"
+if grep -Eq '^[[:space:]]*(export[[:space:]]+)?DB_PASS_FILE=.' "$SHARED_DIR/.env" && [ ! -f "$PREVIOUS_RELEASE/src/Support/ProtectedSecret.php" ]; then
+    fail "target lacks DB_PASS_FILE support. Check the shared configuration before switching releases."
+fi
+
 rm -f "$PREVIOUS_RELEASE/.env"
 rm -rf "$PREVIOUS_RELEASE/var"
 ln -sfn "$SHARED_DIR/.env" "$PREVIOUS_RELEASE/.env"
