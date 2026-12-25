@@ -16,7 +16,7 @@ final class PlaylistService
 {
     private const int ALBUM_SET_TTL = 900;          // 15 minutes
     private const int PLAYLIST_ID_TTL = 2_592_000;  // 30 days
-    private const int PAGE_SIZE = 100;
+    private const int PAGE_SIZE = 50;
     private const int MAX_PAGES = 100;
     private const int ADD_CHUNK_SIZE = 100;
 
@@ -54,16 +54,38 @@ final class PlaylistService
 
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
             $body = $api->getPlaylistItems($playlistId, [
-                'fields' => 'items(track(album(id))),next',
+                'fields' => 'items,next',
                 'limit' => self::PAGE_SIZE,
                 'offset' => $offset,
             ]);
 
-            foreach ($body->items ?? [] as $item) {
-                $albumId = $item->track->album->id ?? null;
-                if (is_string($albumId) && $albumId !== '') {
-                    $set[$albumId] = true;
+            if (!is_object($body) || !is_array($body->items ?? null) || !property_exists($body, 'next')
+                || ($body->next !== null && (!is_string($body->next) || $body->next === ''))) {
+                throw new SpotifyWebAPIException('Playlist membership response was invalid; no tracks were added.', 502);
+            }
+
+            foreach ($body->items as $item) {
+                if ($item === null) {
+                    continue; // Explicit unavailable/deleted entry, not an unknown shape.
                 }
+                if (!is_object($item) || (!property_exists($item, 'item') && !property_exists($item, 'track'))) {
+                    throw new SpotifyWebAPIException('Playlist item shape was invalid; no tracks were added.', 502);
+                }
+                $recording = $item->item ?? $item->track ?? null;
+                if ($recording === null) {
+                    continue;
+                }
+                if (!is_object($recording)) {
+                    throw new SpotifyWebAPIException('Playlist recording shape was invalid; no tracks were added.', 502);
+                }
+                if (($item->is_local ?? false) === true || ($recording->is_local ?? false) === true || ($recording->type ?? null) === 'episode') {
+                    continue;
+                }
+                $albumId = $recording->album->id ?? null;
+                if ((isset($recording->type) && $recording->type !== 'track') || !is_string($albumId) || preg_match('/^[0-9A-Za-z]{22}$/D', $albumId) !== 1) {
+                    throw new SpotifyWebAPIException('Playlist album identity was invalid; no tracks were added.', 502);
+                }
+                $set[$albumId] = true;
             }
 
             if (empty($body->next)) {
@@ -71,6 +93,10 @@ final class PlaylistService
             }
 
             $offset += self::PAGE_SIZE;
+        }
+
+        if (!empty($body->next)) {
+            throw new SpotifyWebAPIException('Playlist membership could not be verified completely; no tracks were added.', 502);
         }
 
         $this->cache->set($cacheKey, $set, self::ALBUM_SET_TTL);
@@ -86,7 +112,7 @@ final class PlaylistService
         $cacheKey = $this->cacheKey($userId, 'playlist_id');
 
         $cached = $this->cache->get($cacheKey);
-        if (is_string($cached) && $cached !== '') {
+        if (is_string($cached) && preg_match('/^[0-9A-Za-z]{22}$/D', $cached) === 1) {
             return $cached;
         }
 
@@ -95,18 +121,31 @@ final class PlaylistService
         $best = null;
         $bestTracks = -1;
         $offset = 0;
+        $pages = 0;
 
         do {
             $body = $api->getMyPlaylists(['limit' => 50, 'offset' => $offset]);
 
-            foreach ($body->items ?? [] as $playlist) {
+            if (!is_object($body) || !is_array($body->items ?? null) || !property_exists($body, 'next')
+                || ($body->next !== null && (!is_string($body->next) || $body->next === ''))) {
+                throw new SpotifyWebAPIException('Playlist search response was invalid; no playlist was created.', 502);
+            }
+
+            foreach ($body->items as $playlist) {
                 if ($playlist === null) {
                     continue;
                 }
 
-                $ownerId = $playlist->owner->id ?? null;
+                if (!is_object($playlist) || !is_string($playlist->id ?? null) || preg_match('/^[0-9A-Za-z]{22}$/D', $playlist->id) !== 1
+                    || !is_string($playlist->name ?? null) || !is_string($playlist->owner->id ?? null) || $playlist->owner->id === '') {
+                    throw new SpotifyWebAPIException('Playlist directory entry was invalid; no playlist was created.', 502);
+                }
+                $ownerId = $playlist->owner->id;
                 if ($playlist->name === $this->playlistName && $ownerId === $userId) {
-                    $tracks = (int) ($playlist->tracks->total ?? 0);
+                    $tracks = $playlist->items->total ?? $playlist->tracks->total ?? null;
+                    if (!is_int($tracks) || $tracks < 0) {
+                        throw new SpotifyWebAPIException('Playlist count was unknown; no target was selected.', 502);
+                    }
                     if ($tracks > $bestTracks) {
                         $bestTracks = $tracks;
                         $best = (string) $playlist->id;
@@ -115,6 +154,9 @@ final class PlaylistService
             }
 
             $offset += 50;
+            if (++$pages >= self::MAX_PAGES && !empty($body->next)) {
+                throw new SpotifyWebAPIException('Playlist search could not be completed; no playlist was created.', 502);
+            }
         } while (!empty($body->next));
 
         if ($best === null) {
@@ -123,7 +165,7 @@ final class PlaylistService
                 'public' => true,
             ]);
 
-            if (!is_object($created) || !isset($created->id)) {
+            if (!is_object($created) || !is_string($created->id ?? null) || preg_match('/^[0-9A-Za-z]{22}$/D', $created->id) !== 1) {
                 throw new SpotifyWebAPIException('Spotify createPlaylist returned an unexpected payload.', 502);
             }
 
@@ -237,7 +279,9 @@ final class PlaylistService
 
     private function albumSetCacheKey(string $userId): string
     {
-        return $this->cacheKey($userId, 'playlist_albums');
+        // Do not trust membership sets produced by the older track-only parser.
+        // Existing entries expire naturally; no owner data or provider holds reset.
+        return $this->cacheKey($userId, 'playlist_albums_v2');
     }
 
     private function cacheKey(string $userId, string $suffix): string

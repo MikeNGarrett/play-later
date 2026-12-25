@@ -1,13 +1,8 @@
 <li class="album">
-  {% if album.imageUrl %}
-    <p>
-      {% if album.spotifyId %}
-        <a class="album-cover" href="spotify:album:{{ album.spotifyId }}"><img src="{{ album.imageUrl }}" alt="{{ album.name }}"></a>
-      {% else %}
-        <img src="{{ album.imageUrl }}" alt="{{ album.name }}">
-      {% endif %}
-    </p>
-  {% endif %}
+  {% include 'partials/cover-frame.twig' with {
+    album: album, detail: false, eager: loop.index|default(1) <= 5,
+    coverLink: album.spotifyId and album.imageUrl ? 'https://open.spotify.com/album/' ~ album.spotifyId : null
+  } only %}
   {% if album.spotifyId %}
     {% if logged_in|default(false) %}
       {% if album.spotifyId in in_playlist|default({})|keys %}
@@ -25,7 +20,9 @@
   {% endif %}
   <h3>
     {% if album.spotifyId %}
-      <a class="name" href="spotify:album:{{ album.spotifyId }}">{{ album.name }}</a>
+      <a class="name" href="https://open.spotify.com/album/{{ album.spotifyId }}">{{ album.name }}</a>
+    {% elseif album.groupMbid %}
+      <a class="name" href="https://musicbrainz.org/release-group/{{ album.groupMbid }}">{{ album.name }}</a>
     {% else %}
       <span class="name">{{ album.name }}</span>
     {% endif %}
@@ -54,6 +51,7 @@
     <p class="release-date"><strong>Release date:</strong> {{ album.releaseDate|date('M j, Y') }}</p>
   {% endif %}
   {% if album.spotifyId %}
+    <p class="spotify-attribution"><a href="https://open.spotify.com/album/{{ album.spotifyId }}" aria-label="Open {{ album.name }} in Spotify"><img src="/assets/spotify/logo.svg" alt="Spotify" width="82" height="23"></a></p>
     <p><small><a href="/album/{{ album.spotifyId }}/">{{ album.name }} details</a></small></p>
   {% endif %}
 </li>

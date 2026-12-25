@@ -133,7 +133,7 @@ final class AuthService
 
     /**
      * API client acting as the logged-in user, refreshing the token when needed.
-     * Returns null when logged out or when the refresh fails (session is cleared).
+     * Returns null when logged out or the grant is rejected; temporary failures retain the session.
      */
     public function api(): ?SpotifyWebAPI
     {
@@ -175,19 +175,21 @@ final class AuthService
 
         try {
             if (!$session->refreshAccessToken($refreshToken)) {
-                $this->logger->info('Spotify token refresh failed; logging the user out.');
-                $this->clearAuthSession();
-
-                return null;
+                throw new SpotifyAuthorizationUnavailableException();
             }
-        } catch (SpotifyWebAPIException $e) {
-            $this->logger->info('Spotify token refresh threw; logging the user out.', [
-                'status' => $e->getCode(),
-                'message' => $e->getMessage(),
-            ]);
+        } catch (SpotifyGrantRejectedException $e) {
+            $this->logger->info('Spotify rejected the refresh grant; reconnection is required.');
             $this->clearAuthSession();
 
             return null;
+        } catch (SpotifyWebAPIException $e) {
+            // Never discard a valid refresh credential for an outage, refusal,
+            // malformed response or client configuration error. No raw body logs.
+            $this->logger->info('Spotify authorization unavailable; connection retained.', ['status' => $e->getCode()]);
+            if ($e instanceof SpotifyWaitException || $e instanceof SpotifyAuthorizationUnavailableException) {
+                throw $e;
+            }
+            throw new SpotifyAuthorizationUnavailableException();
         }
 
         // Spotify may rotate the refresh token; persist whatever came back.

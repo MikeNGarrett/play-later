@@ -23,5 +23,6 @@ final readonly class Album
         public ?string $imageUrl = null,
         public array $artists = [],
         public array $genres = [],
+        public ?string $groupMbid = null,
     ) {}
 }

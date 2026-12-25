@@ -33,26 +33,7 @@ final class AlbumRepository
         int $limit = 100,
         bool $restrictTracks = true,
     ): array {
-        $trackClause = $restrictTracks
-            ? ' AND (track_count IS NULL OR track_count BETWEEN 4 AND 24)'
-            : '';
-
-        $sql = 'SELECT ' . self::COLUMNS . '
-            FROM albums
-            WHERE album_type = \'album\'
-              AND release_date BETWEEN :from AND :to'
-            . $trackClause . '
-            ORDER BY popularity DESC, release_date DESC
-            LIMIT :offset, :limit';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':from', $from->format('Y-m-d'));
-        $stmt->bindValue(':to', $to->format('Y-m-d'));
-        $stmt->bindValue(':offset', $offset, \PDO::PARAM_INT);
-        $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
-        $stmt->execute();
-
-        return $this->hydrateAll($stmt);
+        return $this->listing($from, $to, $offset, $limit, true, $restrictTracks);
     }
 
     /**
@@ -69,37 +50,75 @@ final class AlbumRepository
         int $offset = 0,
         int $limit = 100,
     ): array {
-        $sql = 'SELECT ' . self::COLUMNS . ' FROM albums';
+        return $this->listing($from, $to, $offset, $limit, false, false);
+    }
 
+    // Keep both branches bounded before combining them. In particular the unfiltered
+    // Music Bin must not materialize the entire historical archive for page one.
+    /** @return list<Album> */
+    private function listing(
+        ?\DateTimeImmutable $from,
+        ?\DateTimeImmutable $to,
+        int $offset,
+        int $limit,
+        bool $albumOnly,
+        bool $restrictTracks,
+    ): array {
+        $legacyWhere = ['NOT EXISTS (SELECT 1 FROM friday_catalog f WHERE f.spotify_id = BINARY a.spotify_id)'];
+        $fridayWhere = ['1=1'];
+        $params = [];
         if ($from !== null && $to !== null) {
-            $sql .= ' WHERE release_date BETWEEN :from AND :to';
+            $legacyWhere[] = 'a.release_date BETWEEN ? AND ?';
+            $fridayWhere[] = 'f.release_date BETWEEN ? AND ?';
+            $params = [$from->format('Y-m-d'), $to->format('Y-m-d')];
+        }
+        if ($albumOnly) {
+            $legacyWhere[] = "a.album_type = 'album'";
+        }
+        if ($restrictTracks) {
+            $tracks = '(a.track_count IS NULL OR a.track_count BETWEEN 4 AND 24)';
+            $legacyWhere[] = $tracks;
+            $fridayWhere[] = $tracks;
         }
 
-        $sql .= ' ORDER BY popularity DESC LIMIT :offset, :limit';
-
-        $stmt = $this->pdo->prepare($sql);
-
-        if ($from !== null && $to !== null) {
-            $stmt->bindValue(':from', $from->format('Y-m-d'));
-            $stmt->bindValue(':to', $to->format('Y-m-d'));
-        }
-
-        $stmt->bindValue(':offset', $offset, \PDO::PARAM_INT);
-        $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
-        $stmt->execute();
+        $cap = $offset + $limit;
+        // The archive's popularity index uses ascending dates for ties. In a
+        // dated view prefer recent releases, then a stable key for pagination.
+        $direction = $from === null ? 'ASC' : 'DESC';
+        // Listener counts are an internal key, never an Album rating. Legacy
+        // rows have NULL here and keep their stored Spotify ordering.
+        $order = "artist_listeners DESC, popularity DESC, release_date $direction, legacy_id ASC, group_mbid ASC";
+        $legacy = 'SELECT ' . self::COLUMNS . ', a.id AS legacy_id, NULL AS group_mbid, NULL AS artist_listeners FROM albums a WHERE '
+            . implode(' AND ', $legacyWhere) . " ORDER BY a.popularity DESC, a.release_date $direction, a.id ASC LIMIT $cap";
+        $friday = self::FRIDAY_SELECT . ' WHERE ' . implode(' AND ', $fridayWhere) . " ORDER BY $order LIMIT $cap";
+        $stmt = $this->pdo->prepare("SELECT * FROM (($legacy) UNION ALL ($friday)) catalog ORDER BY $order LIMIT $offset, $limit");
+        $stmt->execute([...$params, ...$params]);
 
         return $this->hydrateAll($stmt);
     }
 
+    // Only enrich from an exact, case-sensitive Spotify album match. Friday's
+    // date and group remain authoritative; an unresolved row gets no Spotify action.
+    private const string FRIDAY_SELECT = <<<'SQL'
+        SELECT f.spotify_id, f.name, f.album_type, f.release_date, a.track_count,
+               a.popularity, CASE WHEN f.image_url LIKE 'https://coverartarchive.org/%' AND a.image_source = 'spotify'
+                                  THEN COALESCE(a.image_url, f.image_url)
+                                  ELSE COALESCE(f.image_url, a.image_url) END AS image_url,
+               f.artists, a.genres, a.id AS legacy_id, f.group_mbid, f.artist_listeners
+          FROM friday_catalog f LEFT JOIN albums a
+            ON a.spotify_id = f.spotify_id COLLATE ascii_general_ci AND BINARY a.spotify_id = f.spotify_id
+        SQL;
+
     public function findBySpotifyId(string $id): ?Album
     {
-        $sql = 'SELECT ' . self::COLUMNS . ' FROM albums WHERE spotify_id = :spotify_id LIMIT 1';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':spotify_id', $id);
-        $stmt->execute();
-
+        $stmt = $this->pdo->prepare(self::FRIDAY_SELECT . ' WHERE f.spotify_id = ? LIMIT 1');
+        $stmt->execute([$id]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        if ($row === false) {
+            $stmt = $this->pdo->prepare('SELECT ' . self::COLUMNS . ' FROM albums WHERE spotify_id = ? AND BINARY spotify_id = ? LIMIT 1');
+            $stmt->execute([$id, $id]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        }
 
         return $row === false ? null : $this->hydrate($row);
     }
@@ -112,8 +131,7 @@ final class AlbumRepository
      */
     public function findPopulatedReleaseWeeks(\DateTimeImmutable $today): array
     {
-        $through = FridayWindow::fridayOnOrBefore($today);
-        $cacheKey = $through->format('Y-m-d');
+        $cacheKey = $today->format('Y-m-d');
 
         if (isset($this->releaseWeekCache[$cacheKey])) {
             return $this->releaseWeekCache[$cacheKey];
@@ -129,12 +147,17 @@ WHERE album_type = 'album'
   AND release_date IS NOT NULL
   AND release_date >= :epoch
   AND release_date <= :through
+UNION DISTINCT
+SELECT DATE_SUB(release_date, INTERVAL ((DAYOFWEEK(release_date) + 1) % 7) DAY) AS week_start
+FROM friday_catalog WHERE release_date BETWEEN :friday_epoch AND :friday_through
 ORDER BY week_start DESC
 SQL;
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->bindValue(':epoch', FridayWindow::ARCHIVE_EPOCH);
-        $stmt->bindValue(':through', $through->format('Y-m-d'));
+        $stmt->bindValue(':through', $today->format('Y-m-d'));
+        $stmt->bindValue(':friday_epoch', FridayWindow::ARCHIVE_EPOCH);
+        $stmt->bindValue(':friday_through', $today->format('Y-m-d'));
         $stmt->execute();
 
         $weeks = [];
@@ -192,6 +215,7 @@ SQL;
             imageUrl: isset($row['image_url']) ? (string) $row['image_url'] : null,
             artists: $artists,
             genres: $genres,
+            groupMbid: $row['group_mbid'] ?? null,
         );
     }
 }

@@ -252,15 +252,31 @@ li.album h3 a
 	font-weight:700;
 }
 
-li.album img
-{
-	display:block;
-	margin-bottom:10px;
-	max-width:100%;
-	height:auto;
-	-webkit-box-shadow:1px 1px 6px rgba(0,0,0,.25);
-	box-shadow:1px 1px 6px rgba(0,0,0,.25);
+/* The sleeve has its final dimensions before any image is fetched. */
+.cover-frame {
+	display: block;
+	position: relative;
+	aspect-ratio: 1;
+	overflow: hidden;
+	background: radial-gradient(circle closest-side, #e8e7e4 0 3%, #c4c2bd 3% 17%, #d5d3cf 17% 40%, #cfcdc8 40% 41%, #d5d3cf 41% 48%, #cfcdc8 48% 49%, #d5d3cf 49% 61%, transparent 62%), #ebeae7;
+	box-shadow: 1px 1px 6px rgba(0,0,0,.18);
 }
+
+li.album .cover-frame {
+	width: 100%;
+	margin: .3em 0 10px;
+}
+
+.cover-frame img {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.cover-frame img[hidden] { display: none; }
 
 li.album .button
 {
@@ -295,6 +311,7 @@ li.album.ANY p.avail
 
 .single-album-cover
 {
+	width: 640px;
 	float:left;
 	margin:0 2em 2em 0;
 	max-width: 100%;
@@ -448,3 +465,5 @@ body.local-bin li.album .remove-from-bin
 		width:100%;
 	}
 }
+
+.spotify-attribution img { display: block; width: 82px; height: 23px; box-shadow: none; margin: 8px 0; }

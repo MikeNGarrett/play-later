@@ -31,12 +31,12 @@
 {% block content %}
   <a href="/" class="button">&laquo; Back to Play Later</a>
   <section class="clearfix">
-    {% if album.imageUrl %}
-      {% if album.spotifyId %}
-        <a class="album-cover" href="spotify:album:{{ album.spotifyId }}"><img class="single-album-cover" src="{{ album.imageUrl }}" alt="Album cover for {{ album_title }}" width="640" height="640"></a>
-      {% else %}
-        <img class="single-album-cover" src="{{ album.imageUrl }}" alt="Album cover for {{ album_title }}" width="640" height="640">
-      {% endif %}
+    {% include 'partials/cover-frame.twig' with {
+      album: album, detail: true, eager: true,
+      coverLink: album.spotifyId and album.imageUrl ? 'spotify:album:' ~ album.spotifyId : null
+    } only %}
+    {% if album.spotifyId %}
+      <p class="spotify-attribution"><a href="https://open.spotify.com/album/{{ album.spotifyId }}" aria-label="Open {{ album.name }} in Spotify"><img src="/assets/spotify/logo.svg" alt="Spotify" width="82" height="23"></a></p>
     {% endif %}
     <ul class="album-details clearfix">
       <li><strong>Artist(s):</strong>

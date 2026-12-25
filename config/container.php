@@ -90,7 +90,7 @@ return static function (array $settings): ContainerInterface {
 
         Twig::class => static function (ContainerInterface $c) use ($settings, $assetVersion): Twig {
             $twig = Twig::create($settings['root'] . '/templates', [
-                'cache' => $settings['debug'] ? false : $settings['var_dir'] . '/cache/twig',
+                'cache' => $settings['debug'] ? false : $settings['var_dir'] . '/cache/twig/' . basename($settings['root']),
                 'strict_variables' => $settings['debug'],
             ]);
             $twig->getEnvironment()->addGlobal('ga_measurement_id', $settings['ga_measurement_id']);
@@ -111,6 +111,8 @@ return static function (array $settings): ContainerInterface {
             $settings['spotify']['client_id'],
             $settings['spotify']['client_secret'],
             $settings['spotify']['redirect_uri'],
+            $c->get('cache.spotify'),
+            $c->get(LockFactory::class),
         ),
 
         SpotifyClient::class => static fn(ContainerInterface $c): SpotifyClient => new SpotifyClient(

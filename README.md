@@ -1,10 +1,8 @@
 # Play Later
 
-Browse newly released albums on Spotify and save them for later — an Rdio-style
-new-release browser. Albums are ingested nightly from Spotify's `tag:new`
-search, enriched with track counts, artwork, and popularity, and presented by
-release week (new music drops Friday). Log in with Spotify to add a whole
-album's tracks to your "Play Later" playlist with one click.
+Play Later uses Friday's MusicBrainz-based catalog for new releases alongside the existing album archive. Friday supplies a nightly feed through `bin/import-friday-catalog`. Spotify handles sign-in and playlist actions. The historical Spotify ingestion job definitions below are retained as references and are disabled on the current host.
+
+The public source tags are v1 for the original PHP site, v2 for the Slim rewrite before the catalog switch, and v3 for the Friday integration. The v3 source reflects the December 18, 2026 release. The separate Friday service, private settings, databases and generated dependencies are outside this repository.
 
 The [original PHP application](https://github.com/MikeNGarrett/play-later/tree/v1) is available for historical reference.
 
@@ -55,7 +53,7 @@ Native host example:
 /usr/bin/php8.3 /srv/play-later/current/bin/console <command>
 ```
 
-The production cron schedule lives in `deploy/cron/play-later.crontab`
+The historical cron template lives in `deploy/cron/play-later.crontab`
 (TZ America/New_York). The Docker crontab in `docker/cron/crontab` remains for
 local/dev-only Compose usage.
 
@@ -95,7 +93,7 @@ Server layout:
 - `/srv/play-later/shared/.env`: production secrets, never committed
 - `/srv/play-later/shared/var`: shared writable runtime storage
 
-Use the committed ops assets as the source of truth:
+These templates describe the native deployment layout. Confirm current host settings before use.
 
 - `deploy/apache/play-later.vhost.conf`: Apache front-controller vhost
 - `deploy/php-fpm/play-later.conf`: dedicated PHP-FPM pool
@@ -112,14 +110,14 @@ The shared `var/` directory on the server (`/srv/play-later/shared/var`) must be
 writable by `www-data`, because both PHP-FPM and cron jobs write logs, cache,
 locks, sessions, and backups there.
 
-## Stage beside production
+## Historical staging procedure
 
 For private-origin UAT, keep the legacy Play Later site live and enable a
 loopback-only Apache vhost by adapting `deploy/apache/play-later.vhost.conf` to
 `127.0.0.1:8081`. Tunnel to it over SSH and keep the cron entries in
 `deploy/cron/play-later.crontab` disabled until cutover.
 
-## Rollback
+## Release rollback
 
 Rollback is code-only and immediate at the release layer:
 
@@ -128,10 +126,7 @@ Rollback is code-only and immediate at the release layer:
 2. `scripts/rollback-release.sh` repoints `current`, re-links shared runtime
    files, reloads PHP-FPM + Apache, and repeats the origin smoke check.
 
-For the initial cutover from the legacy Play Later site, keep the legacy
-vhost/webroot/database untouched so rollback is just restoring that vhost and
-legacy cron set if the modern origin shows sustained 5xxs, DB failures, broken
-OAuth, bad archive results, or unacceptable resource usage.
+The original PHP snapshot is for reference only. Use the previous compatible release for rollback.
 
 ## Backups & restore
 

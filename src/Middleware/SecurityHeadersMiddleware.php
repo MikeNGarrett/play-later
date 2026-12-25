@@ -12,7 +12,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 final class SecurityHeadersMiddleware implements MiddlewareInterface
 {
     private const CSP = "default-src 'self'; "
-        . 'img-src \'self\' https://i.scdn.co data:; '
+        . 'img-src \'self\' https://i.scdn.co https://coverartarchive.org https://archive.org https://*.archive.org data:; '
         . 'style-src \'self\' https://fonts.googleapis.com; '
         . 'font-src https://fonts.gstatic.com; '
         . 'script-src \'self\' https://www.googletagmanager.com; '

@@ -1,0 +1,81 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+$settings = require dirname(__DIR__) . '/config/settings.php';
+$container = (require dirname(__DIR__) . '/config/container.php')($settings);
+$pdo = $container->get(PDO::class);
+
+// A broken pipe, incomplete JSON, or incompatible version must leave yesterday's data intact.
+$input = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
+if (($input['version'] ?? null) !== 1 || empty($input['rows']) || !array_is_list($input['rows'])) {
+    throw new RuntimeException('Invalid or empty Friday snapshot.');
+}
+if (!(int) $pdo->query("SELECT GET_LOCK('play_later_friday_catalog', 0)")->fetchColumn()) {
+    throw new RuntimeException('Another Friday import is running.');
+}
+$pdo->beginTransaction();
+try {
+    $existing = $pdo->query('SELECT group_mbid, row_hash FROM friday_catalog')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $previousAudience = $pdo->query('SELECT group_mbid, artist_listeners FROM friday_catalog')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $upsert = $pdo->prepare('INSERT INTO friday_catalog
+        (group_mbid, spotify_id, name, artists, album_type, release_date, image_url, artist_listeners, row_hash)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE
+        spotify_id=VALUES(spotify_id), name=VALUES(name), artists=VALUES(artists),
+        album_type=VALUES(album_type), release_date=VALUES(release_date), image_url=VALUES(image_url), artist_listeners=VALUES(artist_listeners), row_hash=VALUES(row_hash)');
+    $seen = $linked = [];
+    $changed = 0;
+    foreach ($input['rows'] as $row) {
+        ['group' => $group, 'title' => $title, 'artists' => $names, 'day' => $day, 'type' => $type, 'spotify' => $sid, 'cover' => $cover] = $row;
+        $listeners = array_key_exists('listeners', $row) ? $row['listeners']
+            : (isset($previousAudience[$group]) ? (int) $previousAudience[$group] : null);
+        if ($listeners !== null && (!is_int($listeners) || $listeners < 0 || $listeners > 9007199254740991)) {
+            throw new UnexpectedValueException('Invalid artist audience count.');
+        }
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $day);
+        $archiveCover = 'https://coverartarchive.org/release-group/' . $group . '/front-250';
+        if (!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $group) || isset($seen[$group])
+            || !is_string($title) || trim($title) === '' || !is_array($names) || !array_is_list($names) || !$names
+            || !in_array($type, ['album', 'ep'], true)
+            || !$date || $date->format('Y-m-d') !== $day
+            || ($sid !== null && (!preg_match('/^[a-zA-Z0-9]{22}$/D', $sid) || isset($linked[$sid])))
+            || ($cover !== null && $cover !== $archiveCover && (!$sid || !preg_match('~^https://i\.scdn\.co/image/[a-zA-Z0-9]+$~D', $cover)))) {
+            throw new UnexpectedValueException('Invalid Friday catalog record.');
+        }
+        $artists = [];
+        foreach ($names as $name) {
+            if (!is_string($name) || trim($name) === '') {
+                throw new UnexpectedValueException('Invalid public artist credit.');
+            }
+            $artists[] = ['id' => null, 'name' => $name];
+        }
+        $values = [$group, $sid, $title, json_encode($artists, JSON_THROW_ON_ERROR), $type, $day, $cover, $listeners];
+        $hash = hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
+        $seen[$group] = true;
+        if ($sid !== null) {
+            $linked[$sid] = true;
+        }
+        if (($existing[$group] ?? null) !== $hash) {
+            $upsert->execute([...$values, $hash]);
+            ++$changed;
+        }
+    }
+    $withdrawn = array_diff_key($existing, $seen);
+    if (count($withdrawn) > max(20, count($existing) * 0.1)) {
+        throw new UnexpectedValueException('Unexpected source contraction; previous catalog retained.');
+    }
+    $remove = $pdo->prepare('DELETE FROM friday_catalog WHERE group_mbid=?');
+    foreach (array_keys($withdrawn) as $group) {
+        $remove->execute([$group]);
+    }
+    $pdo->commit();
+    printf("Friday catalog: %d releases, %d Spotify, %d MusicBrainz, %d changed, %d withdrawn, %d withheld.\n",
+        count($seen), count($linked), count($seen) - count($linked), $changed, count($withdrawn), $input['withheld']);
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    throw $e;
+}

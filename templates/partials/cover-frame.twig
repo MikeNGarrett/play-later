@@ -1,0 +1,20 @@
+{% set label = 'Album cover for ' ~ album.name %}
+{% set archive = album.groupMbid ? 'https://coverartarchive.org/release-group/' ~ album.groupMbid ~ '/front-' : null %}
+{% set responsive = archive and album.imageUrl == archive ~ '250' %}
+{% set frame = 'cover-frame' ~ (detail ? ' single-album-cover' : '') %}
+{% if coverLink %}
+  <a class="{{ frame }} album-cover" href="{{ coverLink }}" aria-label="{{ album.name }} on Spotify">
+{% else %}
+  <span class="{{ frame }}">
+{% endif %}
+{% if album.imageUrl %}
+  <img width="500" height="500" alt="{{ label }}" loading="{{ eager ? 'eager' : 'lazy' }}" decoding="async"
+    {% if responsive %}
+      src="{{ archive }}500" srcset="{{ archive }}250 250w, {{ archive }}500 500w, {{ archive }}1200 1200w"
+      sizes="{{ eager ? '' : 'auto, ' }}{{ detail ? '(max-width: 680px) calc(100vw - 40px), 640px' : '(max-width: 400px) calc(100vw - 40px), (max-width: 700px) calc(49vw - 19.6px), (max-width: 800px) calc(32.25vw - 12.9px), calc(19vw - 7.6px)' }}"
+      data-cover-fallback="{{ album.imageUrl }}"
+    {% else %}
+      src="{{ album.imageUrl }}"
+    {% endif %}>
+{% endif %}
+{% if coverLink %}</a>{% else %}</span>{% endif %}

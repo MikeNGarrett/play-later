@@ -12,8 +12,8 @@ use Symfony\Component\Cache\Psr16Cache;
 /**
  * Cron-side Spotify client using the client-credentials flow.
  *
- * Throttles to roughly 2 requests/second and relies on the SDK's
- * auto_retry option to honor 429 Retry-After responses.
+ * Retains the existing request pacing. QuotaAwareSpotifyApi persists provider
+ * waits across requests and never retries a rate-limited call automatically.
  */
 final class SpotifyClient
 {

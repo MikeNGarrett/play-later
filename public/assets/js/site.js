@@ -9,6 +9,23 @@
 
     const ALBUM_ID_PATTERN = /^[0-9A-Za-z]{22}$/;
 
+    // Larger Archive thumbnails can be absent even when the verified 250px image exists.
+    const coverFailed = (img) => {
+        if (!(img instanceof HTMLImageElement) || !img.closest('.cover-frame')) return;
+        const fallback = img.dataset.coverFallback;
+        if (fallback && img.currentSrc !== fallback) {
+            delete img.dataset.coverFallback;
+            img.removeAttribute('srcset');
+            img.src = fallback;
+        } else {
+            img.hidden = true;
+        }
+    };
+    document.addEventListener('error', (event) => coverFailed(event.target), true);
+    document.querySelectorAll('.cover-frame img').forEach((img) => {
+        if (img.complete && img.naturalWidth === 0) coverFailed(img);
+    });
+
     const csrf = () => ({
         csrf_name: document.querySelector('meta[name="csrf-name"]')?.content ?? '',
         csrf_value: document.querySelector('meta[name="csrf-value"]')?.content ?? '',
@@ -70,6 +87,10 @@
             if (ok) {
                 message = data.message || 'Added Album to "Play Later" Playlist';
                 playlistUrl = typeof data.playlist_url === 'string' ? data.playlist_url : '';
+            } else if (data.error === 'spotify_temporary') {
+                message = 'Spotify is temporarily unavailable. Your connection and saved albums are kept. Please try again later.';
+            } else if (data.error === 'spotify_wait') {
+                message = 'Spotify is temporarily unavailable. Your saved albums are kept; try again later.';
             } else if (data.error === 'auth') {
                 message = 'Your Spotify session expired. Reload the page and log in again.';
             } else {
@@ -184,18 +205,30 @@
             li.className = 'album';
             const uri = 'spotify:album:' + item.id;
 
-            if (typeof item.image === 'string' && /^https:\/\//.test(item.image)) {
-                const p = document.createElement('p');
-                const coverLink = document.createElement('a');
-                coverLink.className = 'album-cover';
-                coverLink.href = uri;
+            const hasImage = typeof item.image === 'string' && /^https:\/\//.test(item.image);
+            const frame = document.createElement(hasImage ? 'a' : 'span');
+            frame.className = 'cover-frame';
+            if (hasImage) {
+                frame.classList.add('album-cover');
+                frame.href = uri;
+                frame.setAttribute('aria-label', (item.name || item.id) + ' on Spotify');
                 const img = document.createElement('img');
-                img.src = item.image;
                 img.alt = item.name || item.id;
-                coverLink.appendChild(img);
-                p.appendChild(coverLink);
-                li.appendChild(p);
+                img.width = img.height = 500;
+                img.loading = 'lazy';
+                const archive = /^https:\/\/coverartarchive\.org\/release-group\/[a-f0-9-]{36}\/front-250$/.test(item.image);
+                if (archive) {
+                    const base = item.image.slice(0, -3);
+                    img.sizes = 'auto, 100vw';
+                    img.srcset = [250, 500, 1200].map((w) => base + w + ' ' + w + 'w').join(', ');
+                    img.dataset.coverFallback = item.image;
+                    img.src = base + '500';
+                } else {
+                    img.src = item.image;
+                }
+                frame.appendChild(img);
             }
+            li.appendChild(frame);
 
             const removeButton = document.createElement('button');
             removeButton.type = 'button';
@@ -220,6 +253,20 @@
                 h4.appendChild(artists);
                 li.appendChild(h4);
             }
+
+            const attribution = document.createElement('p');
+            attribution.className = 'spotify-attribution';
+            const spotifyLink = document.createElement('a');
+            spotifyLink.href = 'https://open.spotify.com/album/' + item.id;
+            spotifyLink.setAttribute('aria-label', 'Open ' + (item.name || item.id) + ' in Spotify');
+            const brand = document.createElement('img');
+            brand.src = '/assets/spotify/logo.svg';
+            brand.alt = 'Spotify';
+            brand.width = 82;
+            brand.height = 23;
+            spotifyLink.appendChild(brand);
+            attribution.appendChild(spotifyLink);
+            li.appendChild(attribution);
 
             return li;
         };

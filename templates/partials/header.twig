@@ -10,7 +10,7 @@
     <h1><a href="/">Play Later</a></h1>
     <h2>Browse newly released albums and save them for later</h2>
   {% endif %}
-  <h3>Showing the most popular released albums on <a href="https://spotify.com/" target="_blank">Spotify</a>.</h3>
+  <h3>Browse releases on Spotify when linked, or open them on MusicBrainz.</h3>
   {% if variant == 'home' and week is defined and week %}
     <h4>Current limits: Releases since last Friday ({{ week.from|date('Y-m-d') }}), no singles, no compilations.</h4>
   {% elseif variant == 'date' and week is defined and week %}
