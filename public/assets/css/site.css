@@ -330,6 +330,11 @@ small a:hover {
 	padding-right: 0.5rem;
 	border-right: 1px solid #CCC;
 }
+.empty-results
+{
+	color:#aaa;
+	padding:1em 0 2em;
+}
 
 .pagination
 {

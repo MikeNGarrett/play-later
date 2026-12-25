@@ -15,7 +15,7 @@ use Symfony\Component\Lock\LockFactory;
 
 #[AsCommand(
     name: 'app:enrich:albums',
-    description: 'Fill in artists, track counts, art and metadata for albums flagged needs_enrichment.',
+    description: 'Fill in artists, track counts, art and metadata for rows flagged needs_enrichment.',
 )]
 final class EnrichAlbumsCommand extends LockedCommand
 {
@@ -61,7 +61,6 @@ final class EnrichAlbumsCommand extends LockedCommand
             "SELECT spotify_id FROM albums
              WHERE needs_enrichment = 1
                AND enrichment_failures < :max_failures
-               AND (album_type = 'album' OR album_type IS NULL)
                AND spotify_id IS NOT NULL
              ORDER BY release_date {$order}
              LIMIT :max",

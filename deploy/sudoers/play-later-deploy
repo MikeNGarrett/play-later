@@ -1,0 +1,8 @@
+# Example sudoers entry for the restricted Play Later deploy user.
+# Adapt service names/paths if the host differs.
+
+deploy ALL=NOPASSWD: /usr/sbin/apache2ctl configtest
+deploy ALL=NOPASSWD: /bin/systemctl reload apache2
+deploy ALL=NOPASSWD: /bin/systemctl reload php8.3-fpm
+deploy ALL=NOPASSWD: /usr/bin/systemctl reload apache2
+deploy ALL=NOPASSWD: /usr/bin/systemctl reload php8.3-fpm

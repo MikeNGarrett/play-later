@@ -44,17 +44,18 @@ final class MusicBinAction
 
         $offset = $this->parseOffset($queryParams);
 
-        $albums = $this->albums->findAllAlbums($from, $to, $offset, self::PAGE_LIMIT);
-        $pagination = $this->buildPagination($queryParams, $offset, self::PAGE_LIMIT);
+        $albums = $this->albums->findAllAlbums($from, $to, $offset, self::PAGE_LIMIT + 1);
+        $page = $this->pageSlice($albums, self::PAGE_LIMIT);
+        $pagination = $this->buildPagination($queryParams, $offset, self::PAGE_LIMIT, $page['has_next']);
 
         return $this->twig->render($response, 'music-bin.twig', $this->buildContext($request, $this->auth, $this->csrf) + [
             'page_title' => sprintf('The Music Bin: Save New Music Releases for Later (Page %d)', $pagination['page']),
-            'albums' => $albums,
+            'albums' => $page['items'],
             'in_playlist' => $this->inPlaylistSet($this->auth, $this->playlists, $this->logger),
             'pagination' => $pagination,
             'date_filter' => ['current' => $filter],
             'week' => $window,
-            'release_weeks' => $this->releaseWeeks($today),
+            'release_weeks' => $this->releaseWeeks($this->albums->findPopulatedReleaseWeeks($today)),
         ]);
     }
 }

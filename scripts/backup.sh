@@ -1,27 +1,48 @@
 #!/bin/sh
-# Nightly MariaDB backup for play-later.
+# Nightly MariaDB backup for Play Later.
 #
 # - Dumps the database (single transaction, includes routines) to
-#   /srv/app/var/backups/play_later_YYYY-MM-DD.sql.gz
+#   $APP_ROOT/var/backups/play_later_YYYY-MM-DD.sql.gz
 # - Prunes local dumps older than 7 days.
 # - Copies to an offsite rclone remote when RCLONE_REMOTE is set
 #   (e.g. RCLONE_REMOTE=b2:play-later-backups).
 # - Pings healthchecks.io (HEALTHCHECKS_BACKUP_URL) start/success/fail.
 #
-# Runs inside the cron container (see docker/cron/crontab); env comes from
-# the compose env_file (.env).
+# Runs either from native cron on the host or from the dev cron container.
 
 set -eu
-# pipefail is supported by busybox ash (Alpine) and bash; without it a failed
-# mariadb-dump would be masked by gzip's exit status.
-set -o pipefail
+# Enable pipefail where the shell supports it; dash (/bin/sh on Ubuntu) does not.
+(set -o pipefail) >/dev/null 2>&1 && set -o pipefail
 
-BACKUP_DIR="/srv/app/var/backups"
-DB_HOST="${DB_HOST:-db}"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+APP_ROOT="${APP_ROOT:-$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)}"
+BACKUP_DIR="${BACKUP_DIR:-$APP_ROOT/var/backups}"
+ENV_FILE="${ENV_FILE:-$APP_ROOT/.env}"
+
+if [ -f "$ENV_FILE" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$ENV_FILE"
+    set +a
+fi
+
+DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_NAME="${DB_NAME:?DB_NAME is required}"
 DB_USER="${DB_USER:?DB_USER is required}"
 DB_PASS="${DB_PASS:?DB_PASS is required}"
 HC_URL="${HEALTHCHECKS_BACKUP_URL:-}"
+DUMP_BIN="${DUMP_BIN:-}"
+
+if [ -z "$DUMP_BIN" ]; then
+    if command -v mariadb-dump >/dev/null 2>&1; then
+        DUMP_BIN=mariadb-dump
+    elif command -v mysqldump >/dev/null 2>&1; then
+        DUMP_BIN=mysqldump
+    else
+        echo "backup: neither mariadb-dump nor mysqldump is available" >&2
+        exit 1
+    fi
+fi
 
 ping_hc() {
     # ping_hc [suffix] — no-op when HEALTHCHECKS_BACKUP_URL is unset/empty.
@@ -38,13 +59,15 @@ fail() {
 trap fail INT TERM
 ping_hc /start
 
+cd "$APP_ROOT"
 mkdir -p "$BACKUP_DIR"
 DUMP_FILE="$BACKUP_DIR/play_later_$(date +%F).sql.gz"
 
 # Pass the password via MYSQL_PWD, not -p, so it never appears in the process
 # table (`ps` / /proc/<pid>/cmdline) for the duration of the dump.
-if ! MYSQL_PWD="$DB_PASS" mariadb-dump \
+if ! MYSQL_PWD="$DB_PASS" "$DUMP_BIN" \
     --single-transaction \
+    --no-tablespaces \
     --routines \
     -h "$DB_HOST" \
     -u "$DB_USER" \

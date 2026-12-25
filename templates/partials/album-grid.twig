@@ -1,5 +1,9 @@
-<ol class="albums">
-  {% for album in albums %}
-    {% include 'partials/album-card.twig' %}
-  {% endfor %}
-</ol>
+{% if albums is not empty %}
+  <ol class="albums">
+    {% for album in albums %}
+      {% include 'partials/album-card.twig' %}
+    {% endfor %}
+  </ol>
+{% else %}
+  <p class="empty-results">{{ empty_results_message|default('No releases found for this view.') }}</p>
+{% endif %}

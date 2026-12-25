@@ -1,0 +1,13 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+TZ=America/New_York
+
+# Install into /etc/cron.d/play-later once the modern app is live.
+# Leave these disabled during private-origin UAT beside the legacy site.
+
+5 0 * * * www-data /usr/bin/php8.3 /srv/play-later/current/bin/console app:ingest:spotify-tag-new
+5 1 * * * www-data /usr/bin/php8.3 /srv/play-later/current/bin/console app:enrich:albums --limit=500
+5 2 * * * www-data /usr/bin/php8.3 /srv/play-later/current/bin/console app:refresh:popularity
+15 3 * * * www-data /usr/bin/php8.3 /srv/play-later/current/bin/console app:enrich:albums --backfill --budget=3000
+30 3 * * * www-data /srv/play-later/current/scripts/backup.sh
+0 4 * * 0 www-data /usr/bin/php8.3 /srv/play-later/current/bin/console app:cache:prune

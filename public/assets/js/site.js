@@ -20,10 +20,21 @@
         }
     };
 
-    const messageEl = (className, text) => {
+    const messageEl = (className, text, link) => {
         const p = document.createElement('p');
         p.className = className;
         p.textContent = text;
+
+        if (link && typeof link.href === 'string' && link.href !== '' && typeof link.label === 'string' && link.label !== '') {
+            p.append(document.createTextNode(' '));
+            const a = document.createElement('a');
+            a.href = link.href;
+            a.target = '_blank';
+            a.rel = 'noreferrer';
+            a.textContent = link.label;
+            p.appendChild(a);
+        }
+
         return p;
     };
 
@@ -47,6 +58,7 @@
 
         let ok = false;
         let message = '';
+        let playlistUrl = '';
         try {
             const response = await fetch('/playlist/add', {
                 method: 'POST',
@@ -57,6 +69,7 @@
             ok = response.ok && data.ok === true;
             if (ok) {
                 message = data.message || 'Added Album to "Play Later" Playlist';
+                playlistUrl = typeof data.playlist_url === 'string' ? data.playlist_url : '';
             } else if (data.error === 'auth') {
                 message = 'Your Spotify session expired. Reload the page and log in again.';
             } else {
@@ -67,7 +80,7 @@
         }
 
         if (ok) {
-            card.prepend(messageEl('success', message));
+            card.prepend(messageEl('success', message, playlistUrl ? { href: playlistUrl, label: 'Open playlist' } : null));
             const img = card.querySelector('img');
             if (img) {
                 img.style.opacity = '0.3';

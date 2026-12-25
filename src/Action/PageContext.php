@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PlayLater\Action;
 
-use PlayLater\Domain\FridayWindow;
 use PlayLater\Spotify\AuthService;
 use PlayLater\Spotify\PlaylistService;
 use Psr\Http\Message\ServerRequestInterface;
@@ -14,7 +13,7 @@ use Slim\Csrf\Guard;
 /**
  * Shared helpers for page actions: the universal template context
  * (logged_in / user / csrf), offset parsing, pagination URL building
- * (mirrors legacy home.php:518-541), and the release-weeks archive list.
+ * (mirrors legacy home.php:518-541), and release-week/archive helpers.
  */
 trait PageContext
 {
@@ -67,14 +66,13 @@ trait PageContext
     }
 
     /**
-     * Prev hidden at offset 0; "back to start" when 0 < offset < limit;
-     * next always shown (legacy behavior — no upper bound check).
+     * Prev hidden at offset 0; "back to start" when 0 < offset < limit.
      *
      * @param array<string, mixed> $queryParams
      *
      * @return array{page: int, prev_url: ?string, next_url: ?string, limit: int}
      */
-    private function buildPagination(array $queryParams, int $offset, int $limit): array
+    private function buildPagination(array $queryParams, int $offset, int $limit, bool $hasNext): array
     {
         $prev = null;
 
@@ -87,7 +85,7 @@ trait PageContext
         return [
             'page' => intdiv($offset, $limit) + 1,
             'prev_url' => $prev,
-            'next_url' => $this->offsetUrl($queryParams, $offset + $limit),
+            'next_url' => $hasNext ? $this->offsetUrl($queryParams, $offset + $limit) : null,
             'limit' => $limit,
         ];
     }
@@ -105,14 +103,38 @@ trait PageContext
     }
 
     /**
+     * Request one extra row, then trim it off when present so pagination can
+     * reflect whether another page is actually available.
+     *
+     * @template T
+     *
+     * @param list<T> $items
+     *
+     * @return array{items: list<T>, has_next: bool}
+     */
+    private function pageSlice(array $items, int $limit): array
+    {
+        if (count($items) <= $limit) {
+            return ['items' => $items, 'has_next' => false];
+        }
+
+        /** @var list<T> $page */
+        $page = array_slice($items, 0, $limit);
+
+        return ['items' => $page, 'has_next' => true];
+    }
+
+    /**
+     * @param list<\DateTimeImmutable> $weeks
+     *
      * @return list<array{url: string, label: string}>
      */
-    private function releaseWeeks(\DateTimeImmutable $today): array
+    private function releaseWeeks(array $weeks): array
     {
-        $weeks = [];
+        $links = [];
 
-        foreach (FridayWindow::allWeeksSince($today) as $friday) {
-            $weeks[] = [
+        foreach ($weeks as $friday) {
+            $links[] = [
                 'url' => sprintf(
                     '/date/%s/%s/%s/',
                     $friday->format('d'),
@@ -123,7 +145,7 @@ trait PageContext
             ];
         }
 
-        return $weeks;
+        return $links;
     }
 
     /**

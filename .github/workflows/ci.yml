@@ -1,23 +1,24 @@
 name: CI
 
-# Pushes to master/main run the same checks inside deploy.yml's ci job,
-# so they are excluded here to avoid duplicate runs.
 on:
   push:
-    branches-ignore: [master, main]
   pull_request:
 
 jobs:
   ci:
     name: Lint, analyse, test
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ["8.3", "8.4"]
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.4"
+          php-version: ${{ matrix.php-version }}
           extensions: pdo_mysql, intl
           coverage: none
 
@@ -33,6 +34,12 @@ jobs:
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Check platform requirements
+        run: composer check-platform-reqs
+
+      - name: Dependency audit
+        run: composer audit --locked --no-interaction
 
       - name: Coding standards (php-cs-fixer)
         run: vendor/bin/php-cs-fixer fix --dry-run --diff

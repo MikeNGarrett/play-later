@@ -6,11 +6,12 @@ search, enriched with track counts, artwork, and popularity, and presented by
 release week (new music drops Friday). Log in with Spotify to add a whole
 album's tracks to your "Play Later" playlist with one click.
 
-This is the modernized rewrite of [Play-Later](https://github.com/MikeNGarrett/Play-Later)
-(now archived; treat it as the behavior reference, not running code).
+The [original PHP application](https://github.com/MikeNGarrett/play-later/tree/v1) is available for historical reference.
 
 **Stack:** PHP ^8.3, Slim 4, Twig, MariaDB 11.4, Phinx migrations,
-Symfony Console/Cache/Lock, nginx + php-fpm + supercronic under Docker Compose.
+Symfony Console/Cache/Lock. Local development can use Docker Compose; the
+production target is native Apache + PHP-FPM with release directories under
+`/srv/play-later`.
 
 ## Local development
 
@@ -40,10 +41,23 @@ releases within a few minutes.
 
 ## Console commands
 
-All commands run through `bin/console` (inside the `app` or `cron` container:
-`docker compose exec app php bin/console <command>`). Production schedule lives
-in `docker/cron/crontab`, executed by supercronic in the `cron` container
-(TZ America/New_York).
+All commands run through `bin/console`.
+
+Local dev example:
+
+```sh
+docker compose exec app php bin/console <command>
+```
+
+Native host example:
+
+```sh
+/usr/bin/php8.3 /srv/play-later/current/bin/console <command>
+```
+
+The production cron schedule lives in `deploy/cron/play-later.crontab`
+(TZ America/New_York). The Docker crontab in `docker/cron/crontab` remains for
+local/dev-only Compose usage.
 
 | Command | Schedule | What it does |
 | --- | --- | --- |
@@ -58,32 +72,70 @@ in `docker/cron/crontab`, executed by supercronic in the `cron` container
 Each cron job pings its healthchecks.io URL (see `HEALTHCHECKS_*` in
 `.env.example`); leave those empty in dev to disable pings.
 
-## Deploys & secrets
+## Native deploys & secrets
 
-Pushing to `master` runs `.github/workflows/deploy.yml`: checks (cs-fixer,
-phpstan, phpunit) → `composer install --no-dev` → rsync to
-`/srv/play-later/releases/<sha>/` → `phinx migrate` → flip the
-`/srv/play-later/current` symlink → reload php-fpm → smoke-check
-`https://play-later.com/`, rolling the symlink back on failure. Branch pushes
-and PRs run `.github/workflows/ci.yml` only.
+The production workflow is manual-only: run `.github/workflows/deploy.yml` with
+`workflow_dispatch` after `main` is ready. It re-runs checks on PHP 8.3 and
+8.4, builds production dependencies on PHP 8.3, uploads the release to
+`/srv/play-later/releases/<sha>/`, symlinks shared runtime files, runs Phinx,
+reloads PHP-FPM and Apache, then smoke-checks the origin over loopback with the
+public `Host:` header. If activation or smoke checks fail, it runs
+`scripts/rollback-release.sh`.
 
-GitHub secrets: `SSH_PRIVATE_KEY` (deploy user), `DEPLOY_HOST`.
+GitHub secrets:
 
-The application `.env` lives only on the server at
-`/srv/play-later/shared/.env` (symlinked into each release) and is never in
-git. To rotate a secret (Spotify client secret, DB password): update the
-provider/database, edit the server `.env`, and `docker compose up -d
---force-recreate app cron` — no deploy needed. (`restart` does **not** re-read
-`env_file`; only recreate does.) TLS is a Cloudflare Origin CA cert mounted from
-`docker/nginx/certs/` (gitignored); Cloudflare fronts the public edge.
+- `SSH_PRIVATE_KEY`: private key for the restricted deployment account
+- DEPLOY_HOST is the private deployment target configured in GitHub Secrets.
+- `DEPLOY_USER`: optional override; defaults to `deploy`
+
+Server layout:
+
+- `/srv/play-later/releases/<sha>/`: immutable code releases
+- `/srv/play-later/current`: symlink to the live release
+- `/srv/play-later/shared/.env`: production secrets, never committed
+- `/srv/play-later/shared/var`: shared writable runtime storage
+
+Use the committed ops assets as the source of truth:
+
+- `deploy/apache/play-later.vhost.conf`: Apache front-controller vhost
+- `deploy/php-fpm/play-later.conf`: dedicated PHP-FPM pool
+- `deploy/cron/play-later.crontab`: native cron schedule
+- `deploy/env/shared.env.example`: template for the shared server `.env`
+- `deploy/sudoers/play-later-deploy`: minimum sudoers example for service reloads
+
+To rotate a secret (Spotify client secret, DB password): update the
+provider/database first, edit `/srv/play-later/shared/.env`, then reload the
+dedicated PHP-FPM pool and any cron environment that depends on the value. The
+cutover definition of done includes rotating the exposed Spotify secret.
 
 The shared `var/` directory on the server (`/srv/play-later/shared/var`) must be
-owned by uid 82 (`www-data`) — both php-fpm and the cron jobs run as that user:
-`chown -R 82:82 /srv/play-later/shared/var`.
+writable by `www-data`, because both PHP-FPM and cron jobs write logs, cache,
+locks, sessions, and backups there.
+
+## Stage beside production
+
+For private-origin UAT, keep the legacy Play Later site live and enable a
+loopback-only Apache vhost by adapting `deploy/apache/play-later.vhost.conf` to
+`127.0.0.1:8081`. Tunnel to it over SSH and keep the cron entries in
+`deploy/cron/play-later.crontab` disabled until cutover.
+
+## Rollback
+
+Rollback is code-only and immediate at the release layer:
+
+1. `scripts/deploy-release.sh` records the previous `/srv/play-later/current`
+   target in `/srv/play-later/.previous-release`.
+2. `scripts/rollback-release.sh` repoints `current`, re-links shared runtime
+   files, reloads PHP-FPM + Apache, and repeats the origin smoke check.
+
+For the initial cutover from the legacy Play Later site, keep the legacy
+vhost/webroot/database untouched so rollback is just restoring that vhost and
+legacy cron set if the modern origin shows sustained 5xxs, DB failures, broken
+OAuth, bad archive results, or unacceptable resource usage.
 
 ## Backups & restore
 
-`scripts/backup.sh` (nightly via cron container) writes
+`scripts/backup.sh` (nightly via native cron or the dev cron container) writes
 `var/backups/play_later_YYYY-MM-DD.sql.gz`, prunes dumps older than 7 days,
 copies offsite when `RCLONE_REMOTE` is set (e.g. a Backblaze B2 remote), and
 pings `HEALTHCHECKS_BACKUP_URL`.

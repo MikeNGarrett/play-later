@@ -10,6 +10,9 @@ final class AlbumRepository
 {
     private const string COLUMNS = 'spotify_id, name, album_type, release_date, track_count, popularity, image_url, artists, genres';
 
+    /** @var array<string, list<\DateTimeImmutable>> */
+    private array $releaseWeekCache = [];
+
     public function __construct(
         private readonly \PDO $pdo,
     ) {}
@@ -99,6 +102,52 @@ final class AlbumRepository
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
 
         return $row === false ? null : $this->hydrate($row);
+    }
+
+    /**
+     * Release weeks that actually contain at least one archived album,
+     * newest first, capped at the current Friday to avoid future-dated rows.
+     *
+     * @return list<\DateTimeImmutable>
+     */
+    public function findPopulatedReleaseWeeks(\DateTimeImmutable $today): array
+    {
+        $through = FridayWindow::fridayOnOrBefore($today);
+        $cacheKey = $through->format('Y-m-d');
+
+        if (isset($this->releaseWeekCache[$cacheKey])) {
+            return $this->releaseWeekCache[$cacheKey];
+        }
+
+        $sql = <<<'SQL'
+SELECT DISTINCT DATE_SUB(
+    release_date,
+    INTERVAL ((DAYOFWEEK(release_date) + 1) % 7) DAY
+) AS week_start
+FROM albums
+WHERE album_type = 'album'
+  AND release_date IS NOT NULL
+  AND release_date >= :epoch
+  AND release_date <= :through
+ORDER BY week_start DESC
+SQL;
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':epoch', FridayWindow::ARCHIVE_EPOCH);
+        $stmt->bindValue(':through', $through->format('Y-m-d'));
+        $stmt->execute();
+
+        $weeks = [];
+
+        while (($week = $stmt->fetchColumn()) !== false) {
+            if (!\is_string($week) || $week === '') {
+                continue;
+            }
+
+            $weeks[] = new \DateTimeImmutable($week, new \DateTimeZone(FridayWindow::TIMEZONE));
+        }
+
+        return $this->releaseWeekCache[$cacheKey] = $weeks;
     }
 
     /**

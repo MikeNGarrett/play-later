@@ -136,17 +136,23 @@ final class PlaylistService
         return $best;
     }
 
+    public function playlistUrl(string $userId): string
+    {
+        return sprintf('https://open.spotify.com/playlist/%s', $this->resolvePlaylistId($userId));
+    }
+
     /**
      * Add every track of an album to the user's playlist.
      *
-     * @return array{ok: bool, already?: bool, error?: string}
+     * @return array{ok: bool, already?: bool, error?: string, playlist_url?: string}
      */
     public function addAlbum(string $userId, string $albumId): array
     {
         $set = $this->albumIdSet($userId);
+        $playlistUrl = $this->playlistUrl($userId);
 
         if (isset($set[$albumId])) {
-            return ['ok' => true, 'already' => true];
+            return ['ok' => true, 'already' => true, 'playlist_url' => $playlistUrl];
         }
 
         $api = $this->auth->api();
@@ -182,7 +188,7 @@ final class PlaylistService
         $set[$albumId] = true;
         $this->cache->set($this->albumSetCacheKey($userId), $set, self::ALBUM_SET_TTL);
 
-        return ['ok' => true, 'already' => false];
+        return ['ok' => true, 'already' => false, 'playlist_url' => $playlistUrl];
     }
 
     /**

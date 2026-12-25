@@ -16,7 +16,7 @@ use SpotifyWebAPI\SpotifyWebAPIException;
  *
  * Request body: {album_id: string, csrf_name: string, csrf_value: string}
  * Responses:
- * - 200 {ok:true, already:bool, message:'Added Album to "Play Later" Playlist'}
+ * - 200 {ok:true, already:bool, message:'Added Album to "Play Later" Playlist', playlist_url:string}
  * - 400 {ok:false, error:'invalid_album'}
  * - 401 {ok:false, error:'auth'}
  * - 502 {ok:false, error:'spotify'}
@@ -68,6 +68,7 @@ final class AddAlbumAction
                 'ok' => true,
                 'already' => $result['already'] ?? false,
                 'message' => self::SUCCESS_MESSAGE,
+                'playlist_url' => $result['playlist_url'] ?? null,
             ]);
         }
 

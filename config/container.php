@@ -34,6 +34,25 @@ return static function (array $settings): ContainerInterface {
     $builder = new ContainerBuilder();
     $builder->useAutowiring(true);
 
+    $assetVersion = static function () use ($settings): string {
+        $paths = [
+            $settings['root'] . '/public/assets/css/site.css',
+            $settings['root'] . '/public/assets/js/site.js',
+            $settings['root'] . '/public/assets/js/analytics.js',
+        ];
+
+        $version = 0;
+
+        foreach ($paths as $path) {
+            $mtime = is_file($path) ? filemtime($path) : false;
+            if ($mtime !== false) {
+                $version = max($version, $mtime);
+            }
+        }
+
+        return $version > 0 ? (string) $version : '1';
+    };
+
     $builder->addDefinitions([
         'settings' => $settings,
 
@@ -69,13 +88,14 @@ return static function (array $settings): ContainerInterface {
             new FlockStore($settings['var_dir'] . '/lock'),
         ),
 
-        Twig::class => static function (ContainerInterface $c) use ($settings): Twig {
+        Twig::class => static function (ContainerInterface $c) use ($settings, $assetVersion): Twig {
             $twig = Twig::create($settings['root'] . '/templates', [
                 'cache' => $settings['debug'] ? false : $settings['var_dir'] . '/cache/twig',
                 'strict_variables' => $settings['debug'],
             ]);
             $twig->getEnvironment()->addGlobal('ga_measurement_id', $settings['ga_measurement_id']);
             $twig->getEnvironment()->addGlobal('app_url', $settings['url']);
+            $twig->getEnvironment()->addGlobal('asset_version', $assetVersion());
 
             return $twig;
         },

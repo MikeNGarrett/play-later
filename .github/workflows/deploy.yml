@@ -1,27 +1,33 @@
 name: Deploy
 
-# Deploys to play-later.com on push to master, after the same checks CI runs.
-# Secrets required: SSH_PRIVATE_KEY (deploy user key), DEPLOY_HOST.
+# Manual-only production deploy for the native Apache/PHP-FPM host.
+# Secrets required: SSH_PRIVATE_KEY, DEPLOY_HOST.
+# Optional secret: DEPLOY_USER (defaults to "deploy").
 #
-# Server layout: /srv/play-later/releases/<sha>/ with /srv/play-later/current
-# symlinked to the live release. The app .env lives on the server only
-# (/srv/play-later/shared/.env, symlinked into each release) — never in git.
+# Server layout:
+#   /srv/play-later/releases/<sha>/
+#   /srv/play-later/current -> active release
+#   /srv/play-later/shared/.env
+#   /srv/play-later/shared/var
 
 on:
-  push:
-    branches: [master, main]
+  workflow_dispatch:
 
 jobs:
   ci:
     name: Checks
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ["8.3", "8.4"]
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.4"
+          php-version: ${{ matrix.php-version }}
           extensions: pdo_mysql, intl
           coverage: none
 
@@ -32,11 +38,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/composer
-          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
+          key: composer-${{ runner.os }}-${{ matrix.php-version }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ matrix.php-version }}-
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Check platform requirements
+        run: composer check-platform-reqs
+
+      - name: Dependency audit
+        run: composer audit --locked --no-interaction
 
       - name: Coding standards (php-cs-fixer)
         run: vendor/bin/php-cs-fixer fix --dry-run --diff
@@ -52,7 +64,6 @@ jobs:
   deploy:
     name: Deploy to production
     needs: ci
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-production
@@ -60,28 +71,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup PHP
+      - name: Setup PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.4"
+          php-version: "8.3"
           extensions: pdo_mysql, intl
           coverage: none
 
       - name: Install production dependencies
         run: composer install --no-dev --optimize-autoloader --prefer-dist --no-progress --no-interaction
 
+      - name: Validate deploy configuration
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          missing=""
+          [ -n "$DEPLOY_HOST" ] || missing="$missing DEPLOY_HOST"
+          [ -n "$SSH_PRIVATE_KEY" ] || missing="$missing SSH_PRIVATE_KEY"
+
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions secrets:$missing"
+            exit 1
+          fi
+
+          if [ -z "$DEPLOY_USER" ]; then
+            echo "DEPLOY_USER not set; defaulting to deploy"
+          fi
+
       - name: Configure SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
-          cat >> ~/.ssh/config <<'EOF'
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<EOF
           Host deploy-target
-            User deploy
+            HostName $DEPLOY_HOST
+            User ${DEPLOY_USER:-deploy}
             IdentityFile ~/.ssh/id_deploy
           EOF
-          echo "  HostName ${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/config
 
       - name: Upload release
         run: |
@@ -92,43 +126,32 @@ jobs:
             --exclude compose.override.yaml \
             ./ "deploy-target:/srv/play-later/releases/${GITHUB_SHA}/"
 
-      - name: Activate release (symlink, recreate, migrate)
+      - name: Activate release
+        id: activate
         run: |
           ssh deploy-target /bin/sh -e <<EOF
           cd /srv/play-later/releases/${GITHUB_SHA}
-          ln -sfn /srv/play-later/shared/.env .env
-          ln -sfn /srv/play-later/shared/var var
-          PREVIOUS=\$(readlink /srv/play-later/current || true)
-          echo "\$PREVIOUS" > /srv/play-later/.previous-release
-          ln -sfn /srv/play-later/releases/${GITHUB_SHA} /srv/play-later/current
-          # Recreate (not exec/reload): the bind mount and env_file are resolved
-          # at container-create time, so a symlink flip is only picked up when the
-          # containers are recreated. This also re-reads .env and recreates nginx.
-          cd /srv/play-later/current
-          docker compose up -d --force-recreate --remove-orphans
-          docker compose exec -T app vendor/bin/phinx migrate
+          APP_ROOT=/srv/play-later \
+          PHP_BIN=/usr/bin/php8.3 \
+          PHP_FPM_SERVICE=php8.3-fpm \
+          ./scripts/deploy-release.sh ${GITHUB_SHA}
           EOF
 
-      - name: Smoke check
+      - name: Origin smoke check
         id: smoke
         run: |
-          sleep 3
-          curl -fsS -o /dev/null --retry 3 --retry-delay 5 https://play-later.com/
+          ssh deploy-target /bin/sh -e <<'EOF'
+          APP_ROOT=/srv/play-later \
+          ORIGIN_HOST=play-later.com \
+          ORIGIN_URL=http://127.0.0.1/ \
+          /srv/play-later/current/scripts/smoke-origin.sh
+          EOF
 
       - name: Roll back on failure
-        if: failure() && steps.smoke.outcome == 'failure'
+        if: failure() && (steps.activate.outcome == 'failure' || steps.smoke.outcome == 'failure')
         run: |
           ssh deploy-target /bin/sh -e <<'EOF'
-          PREVIOUS=$(cat /srv/play-later/.previous-release || true)
-          if [ -n "$PREVIOUS" ] && [ -d "$PREVIOUS" ]; then
-            ln -sfn "$PREVIOUS" /srv/play-later/current
-            cd /srv/play-later/current
-            ln -sfn /srv/play-later/shared/.env .env
-            ln -sfn /srv/play-later/shared/var var
-            docker compose up -d --force-recreate --remove-orphans
-            echo "rolled back to $PREVIOUS"
-          else
-            echo "no previous release recorded; manual intervention required" >&2
-            exit 1
-          fi
+          APP_ROOT=/srv/play-later \
+          PHP_FPM_SERVICE=php8.3-fpm \
+          /srv/play-later/releases/${GITHUB_SHA}/scripts/rollback-release.sh
           EOF

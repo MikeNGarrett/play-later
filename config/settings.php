@@ -19,7 +19,7 @@ return [
     'url' => rtrim((string) $env('APP_URL', 'https://play-later.com'), '/'),
     'timezone' => $env('APP_TIMEZONE', 'America/New_York'),
     'db' => [
-        'host' => $env('DB_HOST', 'db'),
+        'host' => $env('DB_HOST', '127.0.0.1'),
         'port' => (int) $env('DB_PORT', '3306'),
         'name' => $env('DB_NAME', 'play_later'),
         'user' => $env('DB_USER', 'play_later'),

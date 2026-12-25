@@ -1,5 +1,5 @@
 #!/bin/sh
-# Monthly restore test for play-later backups.
+# Monthly restore test for Play Later backups.
 #
 # A backup that has never been restored is a hope, not a backup. Run this on
 # the first weekend of each month (manually, or wire it into the crontab):
@@ -18,7 +18,9 @@
 set -eu
 set -o pipefail
 
-BACKUP_DIR="${BACKUP_DIR:-/srv/app/var/backups}"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+APP_ROOT="${APP_ROOT:-$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)}"
+BACKUP_DIR="${BACKUP_DIR:-$APP_ROOT/var/backups}"
 DB_NAME="${DB_NAME:-play_later}"
 RESTORE_MIN_ROWS="${RESTORE_MIN_ROWS:-100000}"
 CONTAINER="play-later-restore-test"

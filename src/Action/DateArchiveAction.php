@@ -73,17 +73,19 @@ final class DateArchiveAction
         $offset = $this->parseOffset($queryParams);
 
         // Legacy date.php filtered only type='album', never track count.
-        $albums = $this->albums->findReleasedBetween($window['from'], $window['to'], $offset, self::PAGE_LIMIT, restrictTracks: false);
-        $pagination = $this->buildPagination($queryParams, $offset, self::PAGE_LIMIT);
+        $albums = $this->albums->findReleasedBetween($window['from'], $window['to'], $offset, self::PAGE_LIMIT + 1, restrictTracks: false);
+        $page = $this->pageSlice($albums, self::PAGE_LIMIT);
+        $pagination = $this->buildPagination($queryParams, $offset, self::PAGE_LIMIT, $page['has_next']);
 
         return $this->twig->render($response, 'date.twig', $this->buildContext($request, $this->auth, $this->csrf) + [
             'page_title' => sprintf('Play Later: Save New Music Releases for Later (Date %s)', $friday->format('Y-m-d')),
-            'albums' => $albums,
+            'albums' => $page['items'],
             'in_playlist' => $this->inPlaylistSet($this->auth, $this->playlists, $this->logger),
             'pagination' => $pagination,
             'date_filter' => null,
             'week' => $window,
-            'release_weeks' => $this->releaseWeeks($today),
+            'release_weeks' => $this->releaseWeeks($this->albums->findPopulatedReleaseWeeks($today)),
+            'empty_results_message' => sprintf('No releases were saved for the week of %s.', $friday->format('F j, Y')),
         ]);
     }
 }
