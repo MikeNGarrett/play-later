@@ -191,10 +191,24 @@ The original PHP snapshot is for reference only. Use the previous compatible rel
 
 ## Backups & restore
 
-`scripts/backup.sh` (nightly via native cron or the dev cron container) writes
-`var/backups/play_later_YYYY-MM-DD.sql.gz`, prunes dumps older than 7 days,
-copies offsite when `RCLONE_REMOTE` is set (e.g. a Backblaze B2 remote), and
-pings `HEALTHCHECKS_BACKUP_URL`.
+The native cron template is disabled. Schedule only the backup job after
+confirming the target database, dedicated backup directory and available space.
+The development cron container runs its own schedule. Never enable all legacy
+jobs to turn backups on.
+
+`scripts/backup.sh` writes `play_later_YYYY-MM-DD.sql.gz` under `BACKUP_DIR`
+(default `var/backups`). Use a private directory outside the web root and
+serialize runs for each database. The job checks the dump command's exit
+status, gzip integrity, table DDL and completion footer before atomic publication.
+It requires standard mysqldump or mariadb-dump comments and dump dates.
+A same-day retry replaces the previous file only after these checks pass.
+A configured offsite copy must succeed before pruning dated files at least
+seven days old. Use a fresh directory to preserve legacy dumps. Set
+`HEALTHCHECKS_BACKUP_URL` for optional monitoring and `RCLONE_REMOTE` only
+after reviewing the destination. Compression does not encrypt the data.
+
+Run `/bin/sh tests/backup.sh` for offline failure and retention checks.
+Use a separate restore drill to check database contents.
 
 `scripts/restore-test.sh` is the monthly restore drill: it boots a throwaway
 MariaDB container, imports the latest dump, and asserts the row count and

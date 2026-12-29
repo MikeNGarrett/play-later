@@ -1,5 +1,5 @@
 #!/bin/sh
-# Nightly MariaDB backup for Play Later.
+# Nightly MySQL/MariaDB backup for Play Later.
 #
 # - Dumps the database (single transaction, includes routines) to
 #   $APP_ROOT/var/backups/play_later_YYYY-MM-DD.sql.gz
@@ -11,8 +11,7 @@
 # Runs either from native cron on the host or from the dev cron container.
 
 set -eu
-# Enable pipefail where the shell supports it; dash (/bin/sh on Ubuntu) does not.
-(set -o pipefail) >/dev/null 2>&1 && set -o pipefail
+umask 077
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 APP_ROOT="${APP_ROOT:-$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)}"
@@ -74,38 +73,56 @@ fail() {
     exit 1
 }
 
-trap fail INT TERM
-ping_hc /start
+work=
+cleanup() {
+    if [ -n "$work" ]; then
+        rm -f "$work/dump.gz" "$work/complete"
+        rmdir "$work"
+    fi
+}
+trap cleanup EXIT
+trap fail INT TERM HUP
 
 cd "$APP_ROOT"
-mkdir -p "$BACKUP_DIR"
+mkdir -p "$BACKUP_DIR" || fail
+work=$(mktemp -d "$BACKUP_DIR/.play-later.XXXXXXXX") || fail
 DUMP_FILE="$BACKUP_DIR/play_later_$(date +%F).sql.gz"
+ping_hc /start
 
-# Pass the password via MYSQL_PWD, not -p, so it never appears in the process
-# table (`ps` / /proc/<pid>/cmdline) for the duration of the dump.
-if ! MYSQL_PWD="$dump_password" "$DUMP_BIN" \
-    --single-transaction \
-    --no-tablespaces \
-    --routines \
-    -h "$DB_HOST" \
-    -u "$DB_USER" \
-    "$DB_NAME" | gzip > "$DUMP_FILE"; then
-    rm -f "$DUMP_FILE"
+# POSIX sh reports only gzip's exit code. Require an independent success
+# marker from the producer as well. Never write uncompressed SQL to disk.
+if ! {
+    MYSQL_PWD="$dump_password" "$DUMP_BIN" \
+        --single-transaction --quick --no-tablespaces --routines --hex-blob \
+        --comments --dump-date \
+        -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" &&
+        : > "$work/complete"
+} | gzip -c > "$work/dump.gz"; then
+    fail
+fi
+unset dump_password
+[ -f "$work/complete" ] || fail
+gzip -t "$work/dump.gz" || fail
+
+# A valid gzip stream may contain an empty or truncated SQL dump.
+if ! gzip -dc "$work/dump.gz" | LC_ALL=C awk '
+    /^CREATE TABLE / { table = 1 }
+    /^-- Dump completed on / { complete = 1 }
+    END { exit !(table && complete) }
+'; then
     fail
 fi
 
-# Guard against silently empty dumps.
-if [ ! -s "$DUMP_FILE" ]; then
-    fail
-fi
-
-# Prune local dumps older than 7 days.
-find "$BACKUP_DIR" -name 'play_later_*.sql.gz' -type f -mtime +7 -delete
-
-# Offsite copy (Backblaze B2 or any rclone remote) when configured.
+# Publish on the same filesystem only after verification. Preserve a prior
+# same-day backup on every pre-publication failure.
+mv -f "$work/dump.gz" "$DUMP_FILE" || fail
 if [ -n "${RCLONE_REMOTE:-}" ]; then
     rclone copy "$DUMP_FILE" "$RCLONE_REMOTE" || fail
 fi
 
+# Limit pruning to the dated backups managed by this job, after success.
+find "$BACKUP_DIR" -maxdepth 1 -type f \
+    -name 'play_later_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].sql.gz' \
+    -mtime +6 -exec rm -f {} + || fail
 echo "backup: OK -> $DUMP_FILE ($(du -h "$DUMP_FILE" | cut -f1))"
 ping_hc
