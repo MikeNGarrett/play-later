@@ -207,7 +207,8 @@ seven days old. Use a fresh directory to preserve legacy dumps. Set
 `HEALTHCHECKS_BACKUP_URL` for optional monitoring and `RCLONE_REMOTE` only
 after reviewing the destination. Compression does not encrypt the data.
 
-Run `/bin/sh tests/backup.sh` for offline failure and retention checks.
+PHPUnit runs the offline failure and retention checks on POSIX hosts.
+Run `/bin/sh tests/backup.sh` to exercise the fake dump client separately.
 Use a separate restore drill to check database contents.
 
 `scripts/restore-test.sh` is the monthly restore drill: it boots a throwaway
